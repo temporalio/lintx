@@ -17,7 +17,7 @@ Go analyzers for checks that complement the standard lint suite.
 - `kennedy`: holds rules from Bill Kennedy's Ultimate Go and Service, such as layered imports.
 - `opaqueerrors`: flags errors replaced with a new message when the original came from a call that uses a context and may carry cancellation.
 - `parsedbounds`: flags potentially out-of-range constant indexes into results from `strings.Fields`, `strings.Split`, and regexp submatch methods.
-- `repoconventions`: holds Temporal's conventions that span a package's directory, such as where build tags go.
+- `repoconventions`: holds Temporal's conventions for build tags, signatures and time skipping.
 - `ryer`: holds rules from Mat Ryer's writing on HTTP services, such as a main that only calls run.
 - `specificerror`: flags Testify assertions in tests that only check that an error occurred, which pass for any rejection including the wrong one.
 - `structure`: holds each function to a budget of lines weighted by how deeply they nest.
