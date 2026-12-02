@@ -8,5 +8,7 @@ import (
 )
 
 func TestRejections(t *testing.T) {
+	t.Parallel()
+
 	analysistest.Run(t, analysistest.TestData(), specificerror.Analyzer, "rejections")
 }

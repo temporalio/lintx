@@ -25,7 +25,11 @@ type Finding struct {
 // Check finds cycles among sibling directories in the Go module containing dir.
 // It uses the active build configuration and omits test imports.
 func Check(dir string) ([]Finding, error) {
-	output, err := goOutput(dir, "env", "GOMOD")
+	return check(dir, nil)
+}
+
+func check(dir string, env []string) ([]Finding, error) {
+	output, err := goOutput(dir, env, "env", "GOMOD")
 	if err != nil {
 		return nil, fmt.Errorf("locating Go module from %s: %w", dir, err)
 	}
@@ -34,7 +38,7 @@ func Check(dir string) ([]Finding, error) {
 		return nil, fmt.Errorf("no Go module found from %s", dir)
 	}
 
-	packages, err := loadModulePackages(dir, filepath.Dir(goMod))
+	packages, err := loadModulePackages(dir, filepath.Dir(goMod), env)
 	if err != nil {
 		return nil, fmt.Errorf("loading packages for %s: %w", goMod, err)
 	}
@@ -59,9 +63,9 @@ type modulePackage struct {
 	importMap map[string]string
 }
 
-func loadModulePackages(dir, root string) (map[string]modulePackage, error) {
+func loadModulePackages(dir, root string, env []string) (map[string]modulePackage, error) {
 	// The absolute pattern selects the whole module without changing how Go resolves relative build flags.
-	output, err := goOutput(dir, "list", "-deps", "-json=ImportPath,Imports,ImportMap,Module", filepath.Join(root, "..."))
+	output, err := goOutput(dir, env, "list", "-deps", "-json=ImportPath,Imports,ImportMap,Module", filepath.Join(root, "..."))
 	if err != nil {
 		return nil, err
 	}
@@ -89,9 +93,10 @@ func loadModulePackages(dir, root string) (map[string]modulePackage, error) {
 	}
 }
 
-func goOutput(dir string, args ...string) ([]byte, error) {
+func goOutput(dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
+	cmd.Env = env
 	output, err := cmd.Output()
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		if diagnostic := strings.TrimSpace(string(exit.Stderr)); diagnostic != "" {

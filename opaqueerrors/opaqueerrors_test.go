@@ -8,5 +8,7 @@ import (
 )
 
 func TestCancellationReplacement(t *testing.T) {
+	t.Parallel()
+
 	analysistest.Run(t, analysistest.TestData(), opaqueerrors.Analyzer, "adapter")
 }

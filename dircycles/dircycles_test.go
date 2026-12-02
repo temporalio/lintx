@@ -1,4 +1,4 @@
-package dircycles_test
+package dircycles
 
 import (
 	"os"
@@ -6,12 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/temporalio/lintx/dircycles"
 	"golang.org/x/tools/txtar"
 )
 
 func TestCheckFindsSiblingCyclesFromSubdirectory(t *testing.T) {
-	t.Setenv("GOWORK", "off")
+	t.Parallel()
 
 	fixture, err := txtar.ParseFile("testdata/cycles.txt")
 	if err != nil {
@@ -28,7 +27,7 @@ func TestCheckFindsSiblingCyclesFromSubdirectory(t *testing.T) {
 		}
 	}
 
-	want := []dircycles.Finding{
+	want := []Finding{
 		{From: "hidden/a", To: "hidden/b", Importer: "hidden/a/worker", Imported: "hidden/b/_support/client"},
 		{From: "hidden/b", To: "hidden/a", Importer: "hidden/b/server", Imported: "hidden/a/_support/model"},
 		{From: "internal/a", To: "internal/b", Importer: "internal/a/worker", Imported: "internal/b/client"},
@@ -44,8 +43,10 @@ func TestCheckFindsSiblingCyclesFromSubdirectory(t *testing.T) {
 		{name: "alternate module file", flags: "-modfile=../../../alternate.mod"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("GOFLAGS", test.flags)
-			got, err := dircycles.Check(filepath.Join(root, "internal", "a", "worker"))
+			t.Parallel()
+
+			env := append(os.Environ(), "GOWORK=off", "GOFLAGS="+test.flags)
+			got, err := check(filepath.Join(root, "internal", "a", "worker"), env)
 			if err != nil {
 				t.Fatal(err)
 			}

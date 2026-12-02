@@ -8,5 +8,7 @@ import (
 )
 
 func TestParsedSlices(t *testing.T) {
+	t.Parallel()
+
 	analysistest.Run(t, analysistest.TestData(), parsedbounds.Analyzer, "parsed")
 }
