@@ -11,7 +11,7 @@ import (
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
-// timeSettings configures the time-skipping rules, 106 to 109. Each rule
+// timeSettings configures the time-skipping rules. Each rule
 // reads only the fields it needs.
 type timeSettings struct {
 	// LogicalTypes name the types whose timestamps are logical.
@@ -104,7 +104,7 @@ func comparisonMethods() []string {
 	return []string{"Sub", "Before", "After", "Equal", "Compare"}
 }
 
-// timeDomainsDoc documents rule 106.
+// timeDomainsDoc documents time-domain-mixing.
 const timeDomainsDoc = "no arithmetic or comparison between logical and physical timestamps\n\n" +
 	"An operand is logical when it uses a field or method of one of " +
 	"settings.logicalTypes, physical when it uses one of settings.physicalTypes, " +
@@ -170,7 +170,7 @@ func functionBodies(file *ast.File, visit func(body *ast.BlockStmt)) {
 	}
 }
 
-// shardAddTasksDoc documents rule 107.
+// shardAddTasksDoc documents shard-addtasks-converted.
 const shardAddTasksDoc = "ShardContext.AddTasks needs an explicit logical-to-physical conversion\n\n" +
 	"Flags a call to the settings.addTasks method on a value of one of " +
 	"settings.physicalTypes inside a function declaration that uses a field or " +
@@ -417,7 +417,7 @@ func appliedOperands(node ast.Node) ([]ast.Expr, bool) {
 	return nil, false
 }
 
-// skippedOnceDoc documents rule 108.
+// skippedOnceDoc documents skipped-duration-once.
 const skippedOnceDoc = "subtract AccumulatedSkippedDuration exactly once per value\n\n" +
 	"The offset is applied where settings.offset is an operand of +, -, += or " +
 	"-=, or is negated, as in t.Add(-offset). Within a function, flags a " +
@@ -463,7 +463,7 @@ func (s timeSettings) checkSkipped(pass *analysis.Pass, unit ast.Node, adjusted 
 	}
 }
 
-// historicalOffsetDoc documents rule 109.
+// historicalOffsetDoc documents historical-offset.
 const historicalOffsetDoc = "convert a historical timestamp with the offset recorded at that time\n\n" +
 	"Flags a statement or header expression that both uses one of " +
 	"settings.historicalFields (or its Get-prefixed getter) and calls " +

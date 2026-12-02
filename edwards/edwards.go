@@ -140,7 +140,7 @@ func resourceRules() []entry {
 	}
 }
 
-// globalDependenciesDoc documents rule 256.
+// globalDependenciesDoc documents no-global-dependencies.
 const globalDependenciesDoc = httpScope + "Flags package-level variables whose type is a pointer, interface, channel or " +
 	"function, or a map or slice whose elements are (recursively) of such a type, except blank " +
 	"variables, errors, and variables initialized by a direct call to one of the immutableInitializers " +
@@ -183,7 +183,7 @@ func applicationRules() []entry {
 	}
 }
 
-// defaultTimeouts are the http.Server fields rule 244 requires.
+// defaultTimeouts are the http.Server fields server-timeouts requires.
 func defaultTimeouts() []string {
 	return []string{"ReadTimeout", "ReadHeaderTimeout", "WriteTimeout", "IdleTimeout"}
 }

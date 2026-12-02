@@ -40,7 +40,7 @@ func (*ignoreErrors) Errorf(string, ...any) {}
 
 func TestAnalyzers(t *testing.T) {
 	t.Parallel()
-	const source = "copy-paste detection and weighted line length"
+	const source = "moshez/stolid's weighted line length"
 	rules := []rule.Info{
 		{ID: complexityID, Source: source, Summary: "every function fits a weighted-line budget in which nested lines cost more"},
 	}

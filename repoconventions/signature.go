@@ -12,8 +12,8 @@ func signatureLayout() *analysis.Analyzer {
 	return analyzer(idSignatureLayout,
 		"a split signature has every parameter on one line or one parameter per line\n\n"+
 			"Checks the parameter lists of function declarations and function literals that "+
-			"do not fit on one line, for the layouts CLAUDE.md forbids: \"Do not group some "+
-			"parameters on a line and others on the next.\" Flags a list whose first parameter "+
+			"do not fit on one line, for layouts that group some parameters on a line and "+
+			"others on the next. Flags a list whose first parameter "+
 			"starts on the line of the opening parenthesis while a later one starts below it; "+
 			"one where a parameter, with a type of its own, starts on the line where the "+
 			"previous one ends (a int, b string); and one where a parameter's names and type "+

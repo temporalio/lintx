@@ -11,17 +11,13 @@ import (
 // complexityID is the rule ID.
 const complexityID = "nesting-weighted-length"
 
-const source = "copy-paste detection and weighted line length"
+const source = "moshez/stolid's weighted line length"
 
 // defaultBudget is the default weighted length a function may have,
 // calibrated for Go. moshez/stolid, the Python linter this check is ported
-// from, uses a budget of 30 for Python.
-//
-// Functions over the complexity budget in two Go code bases (out of 2,551 /
-// 11,532): 30: 204 / 1,727; 40: 112 / 1,186; 50: 61 / 835; 60: 33 / 618.
-// Gofmt'd Go spends about half again as many lines as Python on the same
-// logic, mostly on error checks, so 50 corresponds to its 30: it flags the
-// longest 2% of functions in the first and 7% in the second.
+// from, uses a budget of 30 for Python. Gofmt'd Go spends about half again
+// as many lines as Python on the same logic, mostly on error checks, so 50
+// corresponds to its 30.
 const defaultBudget = 50
 
 // catalog describes the package's rules.

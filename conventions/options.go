@@ -125,8 +125,8 @@ func optionsEnsureDefaultsRule() goRule {
 			"method, when two functions of the package give one of its fields that can be nil (its own or " +
 			"promoted from an embedded struct) the same default: each, in the branch of an if statement taken " +
 			"when the field, or a variable or struct field assigned straight from it, is nil, assigns it the " +
-			"same expression. The convention's ensureDefaults \"sets nil fields to sensible defaults\" in one " +
-			"predictably named place; a default written out in two constructors is the duplication it removes. " +
+			"same expression. ensureDefaults is the one predictably named place that sets nil fields to their " +
+			"defaults; a default written out in two constructors is the duplication it removes. " +
 			"Not flagged: a default set in one function, which ensureDefaults would only move; defaults that " +
 			"differ between functions, such as a host that depends on the backend, which one ensureDefaults " +
 			"could not hold; structs embedding fx.In (dig.In), which are dependency bundles; and the targets " +

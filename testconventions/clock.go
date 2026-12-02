@@ -98,8 +98,8 @@ type clockInjectedSettings struct {
 }
 
 // clockInjectedDoc explains how clockInjected is checked.
-const clockInjectedDoc = `The convention: code uses github.com/coder/quartz.Clock for time
-control in tests. A component that already takes or holds a time source,
+const clockInjectedDoc = `Code takes time from a github.com/coder/quartz.Clock, so that tests
+control it. A component that already takes or holds a time source,
 yet calls the real clock or its timers, cannot be driven by the mock it was
 built for. So, in the packages whose module-relative paths match the
 "packages" globs (all by default), outside _test.go and test_dep files and

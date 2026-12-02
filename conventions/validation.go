@@ -64,7 +64,7 @@ func validateMethodRule() goRule {
 		doc: "Flags a constructor that returns an error built by errors.New or by fmt.Errorf without %w, " +
 			"which marks it as validating, when its type has no Validate() error method and has a field " +
 			"code outside the package can set (an exported field, its own or promoted from an embedded " +
-			"struct): the decision exposes Validate \"so that it can be re-checked if mutated\", and a value " +
+			"struct): Validate is exposed so that such a value can be checked again after it changes, and a value " +
 			"whose fields are all private changes only through its own methods. Returns inside " +
 			"`if p == nil` for a parameter p (a missing argument, not a malformed value) or inside " +
 			"`if err != nil` (a failure, not a validation) do not count.",

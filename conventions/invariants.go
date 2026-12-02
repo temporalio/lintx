@@ -34,10 +34,10 @@ func invariantRules() []goRule {
 			doc: "Flags the builtin panic, outside test files, files built only with the test_dep tag (the " +
 				"convention's mark for test utilities, excluded from production builds) and test-support packages " +
 				"(those whose non-test files import testing, gomock or testify), in a function with a parameter, or a receiver field, " +
-				"whose named type ends in Logger and has a Fatal or DPanic method, the logger calls the convention's " +
-				"invariant table prescribes instead of panic. A logger with neither, such as a Temporal " +
+				"whose named type ends in Logger and has a Fatal or DPanic method, the logger calls to use instead " +
+				"of panic. A logger with neither, such as a Temporal " +
 				"workflow's go.temporal.io/sdk/log.Logger (Debug, Info, Warn, Error), offers no replacement, so the " +
-				"table's \"panic() if no logger\" applies and nothing is flagged. Re-panicking with the value " +
+				"panic stays the way to stop and nothing is flagged. Re-panicking with the value " +
 				"recover() returned propagates another panic rather than raising one, and is not flagged.",
 			check: checkPanicWithLogger,
 		},
