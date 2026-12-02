@@ -13,7 +13,7 @@ Go analyzers for checks that complement the standard lint suite.
 - `edwards`: holds rules from Alex Edwards's books on web services, such as server timeouts.
 - `googlestyle`: holds rules from the Google Go Style Guide and Effective Go, such as how to wrap errors.
 - `hygiene`: holds general hygiene rules, such as repeated string literals.
-- `johnson`: holds rules from Ben Johnson's "Standard Package Layout", such as one package per dependency.
+- `johnson`: holds rules from Ben Johnson's "Standard Package Layout" about the root domain package.
 - `kennedy`: holds rules from Bill Kennedy's Ultimate Go and Service, such as layered imports.
 - `opaqueerrors`: flags errors replaced with a new message when the original came from a call that uses a context and may carry cancellation.
 - `parsedbounds`: flags potentially out-of-range constant indexes into results from `strings.Fields`, `strings.Split`, and regexp submatch methods.
