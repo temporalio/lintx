@@ -62,6 +62,8 @@ func localFailure(ctx context.Context, validate func() error) error {
 }
 
 func disconnected(ctx context.Context, run func(context.Context) error, other error) error {
+	// The analyzer traces the error tested by the condition. This branch can
+	// still discard cancellation from run when other is non-nil.
 	if err := run(ctx); other != nil {
 		return errors.New("unrelated failure")
 	} else {
