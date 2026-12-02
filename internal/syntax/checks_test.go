@@ -64,3 +64,13 @@ func TestWithFiles(t *testing.T) {
 		t.Errorf("Run(a file) = %v, %v and ran %d times, want the analyzer's result", result, err, ran)
 	}
 }
+
+func TestModulePath(t *testing.T) {
+	t.Parallel()
+	if got := syntax.ModulePath(&analysis.Pass{}); got != "" {
+		t.Errorf("ModulePath(no module) = %q, want empty", got)
+	}
+	if got := syntax.ModulePath(&analysis.Pass{Module: &analysis.Module{Path: "example.com/m"}}); got != "example.com/m" {
+		t.Errorf("ModulePath() = %q, want example.com/m", got)
+	}
+}

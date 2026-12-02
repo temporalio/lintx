@@ -84,7 +84,7 @@ func TestSetFlags(t *testing.T) {
 	a := newAnalyzer()
 	s := setting.Plain(a, defaults(), nil)
 	for name, value := range map[string]string{
-		"name": "main", "max": "7", "budget": "2", "strict": "true", "names": "", "globs": "x/**,y",
+		"name": "main", "max": "7", "budget": "2", "strict": "true", "names": "", "globs": " x/** , y,",
 		"wait": "3m", "layers": `[{"name": "core", "paths": ["core"]}]`, "reasons": `{"m": "why"}`,
 	} {
 		if err := a.Flags.Set(name, value); err != nil {
@@ -234,4 +234,62 @@ func TestJSONExample(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("Get() error = %v, want %s", err, want)
 	}
+}
+
+func TestBoolFlag(t *testing.T) {
+	t.Parallel()
+	a := newAnalyzer()
+	setting.Plain(a, defaults(), nil)
+	isBool := func(name string) bool {
+		b, ok := a.Flags.Lookup(name).Value.(interface{ IsBoolFlag() bool })
+		return ok && b.IsBoolFlag()
+	}
+	if !isBool("strict") || isBool("max") {
+		t.Errorf("IsBoolFlag: strict %v, max %v; want true, false", isBool("strict"), isBool("max"))
+	}
+	if err := a.Flags.Parse([]string{"-strict"}); err != nil {
+		t.Errorf("parsing -strict alone: %v", err)
+	}
+}
+
+func TestSeveralBadFlags(t *testing.T) {
+	t.Parallel()
+	for range 20 {
+		a := newAnalyzer()
+		s := setting.Plain(a, defaults(), nil)
+		for _, name := range []string{"max", "budget", "strict"} {
+			if err := a.Flags.Set(name, "x"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := s.Get()
+		want := "flag rule.budget: \"x\" is not a number\nflag rule.max: \"x\" is not an integer\nflag rule.strict: \"x\" is not a boolean"
+		if err == nil || err.Error() != want {
+			t.Fatalf("Get() error = %v, want %s", err, want)
+		}
+	}
+}
+
+func TestBindOnly(t *testing.T) {
+	t.Parallel()
+	a := newAnalyzer()
+	s := setting.BindOnly(a, defaults(), func(v settings) (settings, error) { return v, nil }, "max", "names")
+	var names []string
+	a.Flags.VisitAll(func(f *flag.Flag) { names = append(names, f.Name) })
+	if diff := cmp.Diff([]string{"max", "names"}, names); diff != "" {
+		t.Errorf("flags mismatch (-want +got):\n%s", diff)
+	}
+	if err := a.Flags.Set("max", "9"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get()
+	if err != nil || got.Max != 9 || got.Name != "run" {
+		t.Errorf("Get() = %+v, %v; want max 9 and the default name", got, err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Errorf("BindOnly with an unknown field did not panic")
+		}
+	}()
+	setting.BindOnly(newAnalyzer(), defaults(), func(v settings) (settings, error) { return v, nil }, "absent")
 }

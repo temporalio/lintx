@@ -1,6 +1,7 @@
 package repoconventions_test
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -127,5 +128,26 @@ func TestBuildTagRules(t *testing.T) {
 				t.Errorf("findings mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestTimeRuleFlags(t *testing.T) {
+	t.Parallel()
+	want := map[string][]string{
+		"time_domain_mixing":       {"conversions", "logicalTypes", "physicalTypes"},
+		"shard_addtasks_converted": {"addTasks", "convertedTasks", "immediateCategories", "logicalTypes", "offset", "physicalTypes", "tasksField"},
+		"skipped_duration_once":    {"offset"},
+		"historical_offset":        {"historicalFields", "offset"},
+	}
+	for _, analyzer := range repoconventions.Analyzers {
+		names, ok := want[analyzer.Name]
+		if !ok {
+			continue
+		}
+		var got []string
+		analyzer.Flags.VisitAll(func(f *flag.Flag) { got = append(got, f.Name) })
+		if diff := cmp.Diff(names, got); diff != "" {
+			t.Errorf("%s flags mismatch (-want +got):\n%s", analyzer.Name, diff)
+		}
 	}
 }

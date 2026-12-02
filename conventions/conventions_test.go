@@ -2,8 +2,10 @@ package conventions_test
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,5 +163,25 @@ func TestInertByDefault(t *testing.T) {
 				t.Errorf("%s with default settings reported %q, want nothing", test.rule, got)
 			}
 		})
+	}
+}
+
+func TestPoolRuleFlags(t *testing.T) {
+	t.Parallel()
+	want := map[string][]string{
+		"goroutine_lifecycle_ctx":       {"package", "submit", "type"},
+		"goroutine_owner_has_lifecycle": {"package", "submit", "type"},
+		"goroutine_pool_arguments":      {"constructor", "package"},
+	}
+	for _, analyzer := range conventions.Analyzers {
+		names, ok := want[analyzer.Name]
+		if !ok {
+			continue
+		}
+		var got []string
+		analyzer.Flags.VisitAll(func(f *flag.Flag) { got = append(got, f.Name) })
+		if !slices.Equal(names, got) {
+			t.Errorf("%s flags = %v, want %v", analyzer.Name, got, names)
+		}
 	}
 }

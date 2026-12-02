@@ -59,3 +59,12 @@ func WithFiles(analyzers []*analysis.Analyzer) []*analysis.Analyzer {
 	}
 	return analyzers
 }
+
+// ModulePath returns the path of the module of the pass's package, or ""
+// when the driver gives no module, as outside module mode.
+func ModulePath(pass *analysis.Pass) string {
+	if pass.Module == nil {
+		return ""
+	}
+	return pass.Module.Path
+}

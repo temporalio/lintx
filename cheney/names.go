@@ -421,7 +421,7 @@ func inModule(pass *analysis.Pass, path string) bool {
 	if path == pass.Pkg.Path() {
 		return true
 	}
-	module := pass.Module.Path
+	module := syntax.ModulePath(pass)
 	return module != none && (path == module || strings.HasPrefix(path, module+pathSeparator))
 }
 

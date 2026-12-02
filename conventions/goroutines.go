@@ -75,6 +75,7 @@ func goroutineLifecycleCtxRule() goRule {
 			"lifecycle ended). Settings: the pool's package, type and Submit method; with no package set, " +
 			"only go statements start goroutines.",
 		options: ctxPool,
+		flags:   []string{"package", "type", "submit"},
 		check:   func(pass *analysis.Pass) { checkGoroutineContext(pass, ctxPool) },
 	}
 }
@@ -98,6 +99,7 @@ func goroutineOwnerHasLifecycleRule() goRule {
 			"derived from one. Test suites, " +
 			"types whose method set has T() *testing.T, are not components and are not flagged.",
 		options: ownerPool,
+		flags:   []string{"package", "type", "submit"},
 		check:   func(pass *analysis.Pass) { checkGoroutineOwner(pass, ownerPool) },
 	}
 }
@@ -140,6 +142,7 @@ func goroPoolArgumentsRule() goRule {
 			"constant, or whose metrics handler is nil. Settings: the pool's package and constructor; with no " +
 			"package set, it checks nothing.",
 		options: argsPool,
+		flags:   []string{"package", "constructor"},
 		check:   func(pass *analysis.Pass) { checkPoolArguments(pass, argsPool) },
 	}
 }

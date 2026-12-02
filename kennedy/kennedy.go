@@ -85,7 +85,7 @@ func importPath(spec *ast.ImportSpec) string {
 }
 
 func relativePackage(pass *analysis.Pass, path string) string {
-	return rule.ImportPath(path).Within(pass.Module.Path)
+	return rule.ImportPath(path).Within(syntax.ModulePath(pass))
 }
 
 // callee returns the function or method a call statically calls, or nil.

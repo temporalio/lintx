@@ -42,7 +42,7 @@ func defaultEdge() *edgeSettings {
 }
 
 func (e *edgeSettings) isEdge(pass *analysis.Pass) bool {
-	packagePath := rule.ImportPath(pass.Pkg.Path()).Within(pass.Module.Path)
+	packagePath := rule.ImportPath(pass.Pkg.Path()).Within(syntax.ModulePath(pass))
 	return rule.MatchAny(e.Edge, packagePath)
 }
 

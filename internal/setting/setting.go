@@ -2,7 +2,8 @@
 //
 // Each exported field of a rule's settings struct becomes one flag of the
 // analyzer, named after the field's json tag. Text, numbers and booleans are
-// plain flags. A list of strings is a comma-separated flag. Any other value,
+// plain flags. A list of strings is a comma-separated flag, whose elements
+// lose the spaces around them; an empty element is dropped. Any other value,
 // such as a list of structs or a map, is one flag holding JSON, which a YAML
 // configuration writes as a quoted string. A field's example tag shows such
 // a value in error messages; its default does otherwise. A flag that is not
@@ -11,7 +12,8 @@
 // Flags are read when the analyzer first runs, not when it is built, so a
 // driver may set them after building it. A value that does not parse, or
 // that the rule rejects, fails the analyzer with an error that names the
-// flag as <analyzer>.<flag>.
+// flag as <analyzer>.<flag>; with several such flags, it names each, in
+// order.
 package setting
 
 import (
@@ -20,7 +22,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,6 +104,10 @@ func (f *field) Set(text string) error {
 	return nil
 }
 
+// IsBoolFlag reports whether the flag is a boolean, which the flag package
+// lets a command line set by its name alone.
+func (f *field) IsBoolFlag() bool { return f.kind == kindBool }
+
 // IsJSON reports whether the flag holds JSON. internal/ruletest uses it to
 // pass a rule's structured settings to the flag as they are.
 func (f *field) IsJSON() bool { return f.kind == kindJSON }
@@ -123,6 +131,13 @@ type Settings[T, P any] struct {
 // set. Prepare validates the settings and turns them into what the checks
 // use; it runs once, when the analyzer first asks for them.
 func Bind[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error)) *Settings[T, P] {
+	return BindOnly(a, defaults, prepare)
+}
+
+// BindOnly is [Bind] for a rule that reads only some of the fields of its
+// settings struct: only the fields with the json names given get flags,
+// and the others keep their defaults. With no names, every field gets one.
+func BindOnly[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error), names ...string) *Settings[T, P] {
 	s := &Settings[T, P]{analyzer: a.Name, defaults: defaults, fields: map[string]*field{}, prepare: prepare}
 	value := reflect.ValueOf(defaults)
 	if value.Kind() != reflect.Struct {
@@ -131,7 +146,7 @@ func Bind[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error)
 	for index := range value.NumField() {
 		structField := value.Type().Field(index)
 		name, _, _ := strings.Cut(structField.Tag.Get("json"), ",")
-		if !structField.IsExported() || name == "" || name == "-" {
+		if !structField.IsExported() || name == "" || name == "-" || len(names) > 0 && !slices.Contains(names, name) {
 			continue
 		}
 		f := &field{owner: s, index: index, kind: kindOf(structField.Type)}
@@ -145,6 +160,11 @@ func Bind[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error)
 		}
 		s.fields[name] = f
 		a.Flags.Var(f, name, usage(f.kind, structField.Tag.Get("doc")))
+	}
+	for _, name := range names {
+		if s.fields[name] == nil {
+			panic(fmt.Sprintf("setting: settings of %s have no field %q", a.Name, name))
+		}
 	}
 	return s
 }
@@ -185,7 +205,9 @@ func (s *Settings[T, P]) load() (P, error) {
 	var zero P
 	value := reflect.New(reflect.TypeOf(s.defaults)).Elem()
 	value.Set(reflect.ValueOf(s.defaults))
-	for name, f := range s.fields {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(s.fields)) {
+		f := s.fields[name]
 		if !f.set {
 			continue
 		}
@@ -194,8 +216,11 @@ func (s *Settings[T, P]) load() (P, error) {
 			if f.kind == kindJSON {
 				err = fmt.Errorf("%w; the value must be a string holding JSON, such as %s: '%s'", err, flagName, f.example)
 			}
-			return zero, &Error{Flag: flagName, Err: err}
+			errs = append(errs, &Error{Flag: flagName, Err: err})
 		}
+	}
+	if len(errs) > 0 {
+		return zero, errors.Join(errs...)
 	}
 	prepared, err := s.prepare(value.Interface().(T))
 	if err != nil {
@@ -319,6 +344,10 @@ func parse(k kind, text string, value reflect.Value) error {
 		list := reflect.MakeSlice(value.Type(), 0, 0)
 		if text != "" {
 			for _, part := range strings.Split(text, listSeparator) {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
 				element := reflect.New(value.Type().Elem()).Elem()
 				element.SetString(part)
 				list = reflect.Append(list, element)

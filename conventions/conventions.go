@@ -38,6 +38,9 @@ type goRule struct {
 	// options points at the rule's settings, holding their defaults, or is
 	// nil for a rule without settings.
 	options any
+	// flags, when set, are the json names of the only settings the rule
+	// reads; the others get no flag.
+	flags []string
 	// validate, when set, checks the decoded settings.
 	validate func() error
 	// check reports the rule's diagnostics for one package.
@@ -101,7 +104,7 @@ func (r goRule) analyzer() *analysis.Analyzer {
 	}
 	id := r.info.ID
 	defaults := reflect.ValueOf(r.options).Elem().Interface()
-	settings := setting.Bind(analyzer, defaults, func(value any) (func(*analysis.Pass), error) {
+	settings := setting.BindOnly(analyzer, defaults, func(value any) (func(*analysis.Pass), error) {
 		entry := ruleByID(id)
 		reflect.ValueOf(entry.options).Elem().Set(reflect.ValueOf(value))
 		if entry.validate != nil {
@@ -110,7 +113,7 @@ func (r goRule) analyzer() *analysis.Analyzer {
 			}
 		}
 		return entry.check, nil
-	})
+	}, r.flags...)
 	analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, check func(*analysis.Pass)) { check(pass) })
 	return analyzer
 }

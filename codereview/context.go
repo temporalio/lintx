@@ -66,8 +66,9 @@ func (s contextSettings) check(pass *analysis.Pass) {
 // and must return a context the type holds.
 func interfaceRequired(pass *analysis.Pass) map[types.Object]bool {
 	var outside []*types.Package
+	module := syntax.ModulePath(pass)
 	for _, imported := range pass.Pkg.Imports() {
-		if path := imported.Path(); path != pass.Module.Path && !strings.HasPrefix(path, pass.Module.Path+"/") {
+		if path := imported.Path(); path != module && !strings.HasPrefix(path, module+"/") {
 			outside = append(outside, imported)
 		}
 	}

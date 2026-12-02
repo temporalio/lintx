@@ -22,20 +22,22 @@ func newAnalyzers() []*analysis.Analyzer {
 		integrationTagged(),
 		dockerTestsTagged(),
 		syntax.WithFiles([]*analysis.Analyzer{signatureLayout()})[0],
-		syntax.WithFiles([]*analysis.Analyzer{configured(timeDomains)})[0],
-		syntax.WithFiles([]*analysis.Analyzer{configured(shardAddTasks)})[0],
-		syntax.WithFiles([]*analysis.Analyzer{configured(skippedOnce)})[0],
-		syntax.WithFiles([]*analysis.Analyzer{configured(historicalOffset)})[0],
+		syntax.WithFiles([]*analysis.Analyzer{configured(timeDomains, "logicalTypes", "physicalTypes", "conversions")})[0],
+		syntax.WithFiles([]*analysis.Analyzer{configured(shardAddTasks,
+			"logicalTypes", "physicalTypes", "offset", "addTasks", "tasksField", "immediateCategories", "convertedTasks")})[0],
+		syntax.WithFiles([]*analysis.Analyzer{configured(skippedOnce, "offset")})[0],
+		syntax.WithFiles([]*analysis.Analyzer{configured(historicalOffset, "offset", "historicalFields")})[0],
 	}
 }
 
 // configured returns the analyzer build makes with the time-skipping rules'
-// settings, which it reads from its flags when it first runs.
-func configured(build func(timeSettings) *analysis.Analyzer) *analysis.Analyzer {
+// settings, which it reads from its flags when it first runs. Only the
+// settings with the json names given, the ones the rule reads, get flags.
+func configured(build func(timeSettings) *analysis.Analyzer, names ...string) *analysis.Analyzer {
 	analyzer := build(defaultTime())
-	settings := setting.Bind(analyzer, defaultTime(), func(configured timeSettings) (*analysis.Analyzer, error) {
+	settings := setting.BindOnly(analyzer, defaultTime(), func(configured timeSettings) (*analysis.Analyzer, error) {
 		return build(configured), nil
-	})
+	}, names...)
 	analyzer.Run = func(pass *analysis.Pass) (any, error) {
 		built, err := settings.Get()
 		if err != nil {

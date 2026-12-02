@@ -120,11 +120,11 @@ func underDir(rel, dir string) bool {
 }
 
 func checkAPIBoundary(pass *analysis.Pass, boundary apiBoundarySettings) {
-	if boundary.Inner == "" || boundary.Outer == "" || !underDir(rule.ImportPath(pass.Pkg.Path()).Within(pass.Module.Path), boundary.Inner) {
+	if boundary.Inner == "" || boundary.Outer == "" || !underDir(rule.ImportPath(pass.Pkg.Path()).Within(syntax.ModulePath(pass)), boundary.Inner) {
 		return
 	}
 	eachImport(pass, func(_ *ast.File, spec *ast.ImportSpec) {
-		imported := rule.ImportPath(importPath(spec)).Within(pass.Module.Path)
+		imported := rule.ImportPath(importPath(spec)).Within(syntax.ModulePath(pass))
 		if underDir(imported, boundary.Outer) && !underDir(imported, boundary.Inner) {
 			pass.Reportf(spec.Pos(), "%s must not import %s without explicit approval", boundary.Inner, importPath(spec))
 		}
