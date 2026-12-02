@@ -12,6 +12,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 	"golang.org/x/tools/go/analysis/checker"
+	"golang.org/x/tools/go/packages"
 
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/ruletest"
@@ -25,7 +26,6 @@ func TestAnalyzers(t *testing.T) {
 		{ID: "integration-tag-tests-only", Source: source, Summary: "the integration build tag is used only on test files"},
 		{ID: "docker-tests-tagged", Source: source, Summary: "a test that needs Docker carries the integration build tag"},
 		{ID: "signature-layout", Source: source, Summary: "a split signature has every parameter on one line or one parameter per line"},
-		{ID: "rapid-property-tests", Source: source, Summary: "every package with logic over inputs has a pgregory.net/rapid property test"},
 		{ID: "time-domain-mixing", Source: source, Summary: "no arithmetic or comparison between logical and physical timestamps"},
 		{ID: "shard-addtasks-converted", Source: source, Summary: "ShardContext.AddTasks needs an explicit logical-to-physical conversion"},
 		{ID: "skipped-duration-once", Source: source, Summary: "subtract AccumulatedSkippedDuration exactly once per value"},
@@ -47,9 +47,9 @@ func TestSourceRules(t *testing.T) {
 	)
 }
 
-// directoryCase runs a rule about a package's directory over testdata
-// packages, whose findings, some in files the build excludes, cannot all
-// carry want comments.
+// directoryCase runs a build-tag rule over testdata packages, whose
+// findings, some in files the build excludes, cannot all carry want
+// comments.
 type directoryCase struct {
 	rule     string
 	settings string
@@ -57,13 +57,25 @@ type directoryCase struct {
 	want     []string
 }
 
-// findings runs the case's analyzer and returns its findings, once each, as
-// "path/file.go:line: message" with the path below testdata/src.
+// findings runs the case's analyzer and returns its findings as
+// "path/file.go:line: message" with the path below testdata/src. Like
+// golangci-lint, it leaves out a package that has a test variant, and it
+// fails when two passes report the same finding: one of them could come
+// from the cache while the other is fresh.
 func (c directoryCase) findings(t *testing.T) []string {
 	t.Helper()
 	loaded := ruletest.Load(t, ruletest.Environment(os.Environ()), analysistest.TestData(), c.packages...)
+	tested := map[string]bool{}
+	for _, pkg := range loaded {
+		if pkg.ID != pkg.PkgPath && !strings.HasSuffix(pkg.PkgPath, "_test") && !strings.HasSuffix(pkg.PkgPath, ".test") {
+			tested[pkg.PkgPath] = true
+		}
+	}
+	roots := slices.DeleteFunc(slices.Clone(loaded), func(pkg *packages.Package) bool {
+		return pkg.ID == pkg.PkgPath && tested[pkg.PkgPath] || strings.HasSuffix(pkg.PkgPath, ".test")
+	})
 	analyzer := ruletest.Analyzer(t, repoconventions.NewAnalyzers, c.settings, c.rule)
-	graph, err := checker.Analyze([]*analysis.Analyzer{analyzer}, loaded, &checker.Options{})
+	graph, err := checker.Analyze([]*analysis.Analyzer{analyzer}, roots, &checker.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,18 +91,17 @@ func (c directoryCase) findings(t *testing.T) []string {
 		}
 	}
 	slices.Sort(found)
+	for index := 1; index < len(found); index++ {
+		if found[index] == found[index-1] {
+			t.Errorf("two passes report %s", found[index])
+		}
+	}
 	return slices.Compact(found)
 }
 
-func TestDirectoryRules(t *testing.T) {
+func TestBuildTagRules(t *testing.T) {
 	t.Parallel()
 	const integration = "only test files may use the integration build tag"
-	const noRapid = "package p has logic but no pgregory.net/rapid property test"
-	rapid := []string{"rapid/a", "rapid/b", "rapid/c", "rapid/d", "rapid/e", "rapid/f", "rapid/g", "rapid/h", "rapid/i", "rapid/k", "rapid/excluded"}
-	var logic []string
-	for _, kind := range []string{"for", "range", "switch", "typeswitch", "select", "inc", "less", "if", "orelse", "wrongname", "glue", "callcheck", "support", "fixed", "method"} {
-		logic = append(logic, "rapidlogic/"+kind)
-	}
 	tests := []directoryCase{
 		{rule: "integration-tag-tests-only", packages: []string{"buildtags"}, want: []string{
 			"buildtags/integ.go:3: " + integration,
@@ -103,30 +114,10 @@ func TestDirectoryRules(t *testing.T) {
 		{rule: "docker-tests-tagged", packages: []string{"buildtags"}, want: []string{
 			"buildtags/a_test.go:1: this test imports github.com/testcontainers/testcontainers-go, so it needs Docker and must build only with //go:build integration",
 			"buildtags/c_test.go:3: this test imports github.com/docker/docker/client, so it needs Docker and must build only with //go:build integration",
+			"buildtags/x_test.go:1: this test imports github.com/testcontainers/testcontainers-go, so it needs Docker and must build only with //go:build integration",
 		}},
 		{rule: "docker-tests-tagged", settings: `{"imports": ["strings"]}`, packages: []string{"buildtags"}, want: []string{
 			"buildtags/d_test.go:1: this test imports strings, so it needs Docker and must build only with //go:build integration",
-		}},
-		{rule: "rapid-property-tests", settings: `{"exclude": ["rapid/g"]}`, packages: rapid, want: []string{
-			"rapid/b/b.go:1: " + noRapid,
-			"rapid/e/e.go:1: " + noRapid,
-			"rapid/excluded/logic_windows.go:3: " + noRapid,
-			"rapid/f/f.go:1: " + noRapid,
-		}},
-		{rule: "rapid-property-tests", packages: []string{"rapid/g"}, want: []string{"rapid/g/g.go:1: " + noRapid}},
-		{rule: "rapid-property-tests", packages: logic, want: []string{
-			"rapidlogic/callcheck/p.go:1: " + noRapid,
-			"rapidlogic/for/p.go:1: " + noRapid,
-			"rapidlogic/if/p.go:1: " + noRapid,
-			"rapidlogic/inc/p.go:1: " + noRapid,
-			"rapidlogic/less/p.go:1: " + noRapid,
-			"rapidlogic/method/p.go:1: " + noRapid,
-			"rapidlogic/orelse/p.go:1: " + noRapid,
-			"rapidlogic/range/p.go:1: " + noRapid,
-			"rapidlogic/select/p.go:1: " + noRapid,
-			"rapidlogic/switch/p.go:1: " + noRapid,
-			"rapidlogic/typeswitch/p.go:1: " + noRapid,
-			"rapidlogic/wrongname/p.go:1: " + noRapid,
 		}},
 	}
 	for _, test := range tests {

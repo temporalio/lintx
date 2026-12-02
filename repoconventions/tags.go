@@ -1,14 +1,19 @@
 package repoconventions
 
 import (
-	"go/parser"
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
 )
 
-// buildTagSettings configures the build-tag rules.
-type buildTagSettings struct {
+// integrationSettings configures the integration-tag rule.
+type integrationSettings struct {
+	// Tag is the build tag the rule is about.
+	Tag string `json:"tag"`
+}
+
+// dockerSettings configures the Docker test rule.
+type dockerSettings struct {
 	// Tag is the build tag the rule is about.
 	Tag string `json:"tag"`
 	// Imports are import paths, matched with everything below them, that
@@ -28,49 +33,43 @@ func (p parsed) importsAny(prefixes []string) string {
 }
 
 // integrationTagDoc explains what idIntegrationTag flags.
-const integrationTagDoc = "Flags every Go file in the package's directory that is not a _test.go file and whose //go:build " +
-	"constraint mentions the tag (setting tag, default integration), at its package clause. The directory is read from " +
-	"disk, so files the build excludes are checked too; files that do not parse are skipped."
+const integrationTagDoc = "Flags every Go file of the package that is not a _test.go file and whose //go:build " +
+	"constraint mentions the tag (setting tag, default integration), at its package clause. Files the build excludes " +
+	"are checked too; files that do not parse are skipped."
 
-// integrationTagged returns rule 91's analyzer.
+// integrationTagged returns the integration-tag rule's analyzer.
 func integrationTagged() *analysis.Analyzer {
-	return directoryAnalyzer(idIntegrationTag, integrationTagDoc, buildTagSettings{Tag: integrationTag},
-		func(dir directoryFiles, settings buildTagSettings) []directoryFinding {
-			var findings []directoryFinding
-			for _, file := range dir.parse(func(name string) bool { return !isGoTest(name) }, parser.ImportsOnly) {
-				if mentionsTag(file.buildConstraint(), settings.Tag) {
-					findings = append(findings, directoryFinding{file: file.name, message: "only test files may use the " + settings.Tag + " build tag"})
-				}
+	return fileAnalyzer(idIntegrationTag, integrationTagDoc, integrationSettings{Tag: integrationTag},
+		func(file parsed, settings integrationSettings) string {
+			if isGoTestFile(file) || !mentionsTag(file.buildConstraint(), settings.Tag) {
+				return ""
 			}
-			return findings
+			return "only test files may use the " + settings.Tag + " build tag"
 		})
 }
 
 // dockerTestsDoc explains what idDockerTestsTagged flags.
-const dockerTestsDoc = "Flags every _test.go file in the package's directory that imports a package at or below one of " +
+const dockerTestsDoc = "Flags every _test.go file of the package that imports a package at or below one of " +
 	"the imports (setting imports, default github.com/testcontainers/testcontainers-go, github.com/ory/dockertest, " +
 	"github.com/docker/docker and github.com/fsouza/go-dockerclient) and whose //go:build constraint can be satisfied " +
-	"without the tag (setting tag, default integration), at its package clause. The directory is read from disk, so " +
-	"files the build excludes are checked too; files that do not parse are skipped."
+	"without the tag (setting tag, default integration), at its package clause. Files the build excludes are checked " +
+	"too; files that do not parse are skipped."
 
-// dockerTestsTagged returns rule 92's analyzer.
+// dockerTestsTagged returns the Docker test rule's analyzer.
 func dockerTestsTagged() *analysis.Analyzer {
-	defaults := buildTagSettings{Tag: integrationTag, Imports: []string{
+	defaults := dockerSettings{Tag: integrationTag, Imports: []string{
 		"github.com/testcontainers/testcontainers-go", "github.com/ory/dockertest",
 		"github.com/docker/docker", "github.com/fsouza/go-dockerclient",
 	}}
-	return directoryAnalyzer(idDockerTestsTagged, dockerTestsDoc, defaults,
-		func(dir directoryFiles, settings buildTagSettings) []directoryFinding {
-			var findings []directoryFinding
-			for _, file := range dir.parse(isGoTest, parser.ImportsOnly) {
-				imported := file.importsAny(settings.Imports)
-				if imported != "" && !requiresTag(file.buildConstraint(), settings.Tag) {
-					findings = append(findings, directoryFinding{
-						file:    file.name,
-						message: "this test imports " + imported + ", so it needs Docker and must build only with //go:build " + settings.Tag,
-					})
-				}
+	return fileAnalyzer(idDockerTestsTagged, dockerTestsDoc, defaults,
+		func(file parsed, settings dockerSettings) string {
+			if !isGoTestFile(file) {
+				return ""
 			}
-			return findings
+			imported := file.importsAny(settings.Imports)
+			if imported == "" || requiresTag(file.buildConstraint(), settings.Tag) {
+				return ""
+			}
+			return "this test imports " + imported + ", so it needs Docker and must build only with //go:build " + settings.Tag
 		})
 }

@@ -16,13 +16,12 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	// The rules about a directory read it from disk, so they check a
-	// package whose files the build excludes all; the others skip it.
+	// The build-tag rules also check the files the build excludes, so they
+	// check a package whose files the build excludes all; the others skip it.
 	return []*analysis.Analyzer{
 		integrationTagged(),
 		dockerTestsTagged(),
 		syntax.WithFiles([]*analysis.Analyzer{signatureLayout()})[0],
-		rapidTests(),
 		syntax.WithFiles([]*analysis.Analyzer{configured(timeDomains)})[0],
 		syntax.WithFiles([]*analysis.Analyzer{configured(shardAddTasks)})[0],
 		syntax.WithFiles([]*analysis.Analyzer{configured(skippedOnce)})[0],

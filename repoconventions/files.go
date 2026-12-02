@@ -3,9 +3,7 @@ package repoconventions
 import (
 	"go/ast"
 	"go/build/constraint"
-	"go/parser"
 	"go/token"
-	"io/fs"
 	"strconv"
 	"strings"
 )
@@ -25,21 +23,6 @@ type parsed struct {
 	name string
 	file *ast.File
 	fset *token.FileSet
-}
-
-// parseFile parses a Go file of the repository with its comments. It
-// reports false when the file cannot be read or parsed.
-func parseFile(files fs.FS, name string, mode parser.Mode) (parsed, bool) {
-	content, err := fs.ReadFile(files, name)
-	if err != nil {
-		return parsed{}, false
-	}
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, name, content, mode|parser.ParseComments)
-	if err != nil {
-		return parsed{}, false
-	}
-	return parsed{name: name, file: file, fset: fset}, true
 }
 
 // buildConstraint returns the file's //go:build expression, or nil.
