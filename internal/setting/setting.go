@@ -3,8 +3,10 @@
 // Each exported field of a rule's settings struct becomes one flag of the
 // analyzer, named after the field's json tag. Text, numbers and booleans are
 // plain flags. A list of strings is a comma-separated flag. Any other value,
-// such as a list of structs or a map, is one flag holding JSON. A flag that
-// is not set keeps the field's default.
+// such as a list of structs or a map, is one flag holding JSON, which a YAML
+// configuration writes as a quoted string. A field's example tag shows such
+// a value in error messages; its default does otherwise. A flag that is not
+// set keeps the field's default.
 //
 // Flags are read when the analyzer first runs, not when it is built, so a
 // driver may set them after building it. A value that does not parse, or
@@ -79,6 +81,8 @@ type field struct {
 	kind  kind
 	text  string
 	set   bool
+	// example is a value a JSON flag may take, for its error messages.
+	example string
 }
 
 // String returns the flag's text: the value it was set to, or the default.
@@ -96,8 +100,8 @@ func (f *field) Set(text string) error {
 	return nil
 }
 
-// IsJSON reports whether the flag holds JSON, so a caller that sets flags
-// from structured settings passes the JSON as it is.
+// IsJSON reports whether the flag holds JSON. internal/ruletest uses it to
+// pass a rule's structured settings to the flag as they are.
 func (f *field) IsJSON() bool { return f.kind == kindJSON }
 
 // Settings are the settings of one analyzer, of type T, which its flags set,
@@ -135,7 +139,10 @@ func Bind[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error)
 		if err != nil {
 			panic(fmt.Sprintf("setting: default of %s.%s: %v", a.Name, name, err))
 		}
-		f.text = text
+		f.text, f.example = text, text
+		if example := structField.Tag.Get("example"); example != "" {
+			f.example = example
+		}
 		s.fields[name] = f
 		a.Flags.Var(f, name, usage(f.kind, structField.Tag.Get("doc")))
 	}
@@ -183,7 +190,11 @@ func (s *Settings[T, P]) load() (P, error) {
 			continue
 		}
 		if err := parse(f.kind, f.text, value.Field(f.index)); err != nil {
-			return zero, &Error{Flag: s.analyzer + "." + name, Err: err}
+			flagName := s.analyzer + "." + name
+			if f.kind == kindJSON {
+				err = fmt.Errorf("%w; the value must be a string holding JSON, such as %s: '%s'", err, flagName, f.example)
+			}
+			return zero, &Error{Flag: flagName, Err: err}
 		}
 	}
 	prepared, err := s.prepare(value.Interface().(T))
@@ -325,10 +336,10 @@ func parse(k kind, text string, value reflect.Value) error {
 		decoder := json.NewDecoder(bytes.NewReader([]byte(text)))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(fresh.Interface()); err != nil {
-			return fmt.Errorf("not valid JSON for this setting: %w", err)
+			return fmt.Errorf("not valid JSON: %w", err)
 		}
 		if decoder.More() {
-			return errors.New("not valid JSON for this setting: text after the value")
+			return errors.New("not valid JSON: text after the value")
 		}
 		value.Set(fresh.Elem())
 	}

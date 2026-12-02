@@ -123,6 +123,9 @@ func TestInvalidFlags(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err := s.Get()
+			if (name == "layers" || name == "reasons") && !strings.Contains(err.Error(), "the value must be a string holding JSON, such as rule."+name+": '") {
+				t.Errorf("Get() error = %v, want it to show a JSON value", err)
+			}
 			var flagErr *setting.Error
 			if !errors.As(err, &flagErr) || flagErr.Flag != "rule."+name || !strings.HasPrefix(err.Error(), "flag rule."+name+": ") {
 				t.Errorf("Get() error = %v, want an error naming flag rule.%s", err, name)
@@ -213,5 +216,22 @@ func TestBadDefaults(t *testing.T) {
 			}()
 			setting.Plain(newAnalyzer(), defaults, nil)
 		})
+	}
+}
+
+func TestJSONExample(t *testing.T) {
+	t.Parallel()
+	a := newAnalyzer()
+	s := setting.Plain(a, struct {
+		Layers []layer `json:"layers" example:"[{\"name\":\"app\"}]"`
+	}{}, nil)
+	// onelint writes a YAML list of maps with fmt.Sprint.
+	if err := a.Flags.Set("layers", "[map[name:app]]"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Get()
+	want := `flag rule.layers: not valid JSON: invalid character 'm' looking for beginning of value; the value must be a string holding JSON, such as rule.layers: '[{"name":"app"}]'`
+	if err == nil || err.Error() != want {
+		t.Errorf("Get() error = %v, want %s", err, want)
 	}
 }

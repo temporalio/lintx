@@ -50,7 +50,7 @@ func (e *edgeSettings) isEdge(pass *analysis.Pass) bool {
 // accessors.
 type accessorSettings struct {
 	// Types are the types, with their fields and accessors.
-	Types []accessorType `json:"types"`
+	Types []accessorType `json:"types" example:"[{\"type\":\"example.com/api.Request\",\"fields\":[\"Name\"],\"accessorPrefix\":\"Get\"}]"`
 }
 
 // accessorType is a type some of whose fields must be read through

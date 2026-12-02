@@ -29,3 +29,5 @@ Go analyzers for checks that complement the standard lint suite.
 Each package above that holds rules from a source exports `var Analyzers []*analysis.Analyzer`, one analyzer per rule. `go doc` lists them, and each analyzer's documentation says what it flags and cites its source. An analyzer reads its settings from its flags when it first runs. A list is one comma-separated flag, and a structured setting is one flag holding JSON.
 
 To run a package with onelint, add it with `exports: Analyzers`. Leave out analyzers you don't want with `disable`, and set a flag as `<analyzer>.<flag>`. onelint's README shows the configuration.
+
+In `.onelint.yaml`, write a JSON flag's value as one quoted string, such as `layer_direction.layers: '[{"name":"app","paths":["app/**"]}]'`. A YAML list or map reaches the flag as Go's text for it, which is not JSON.
