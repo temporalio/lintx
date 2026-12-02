@@ -129,7 +129,7 @@ func TestAnalyzerDocs(t *testing.T) {
 			t.Errorf("analyzer %s has no detailed doc", analyzer.Name)
 		}
 	}
-	if got, want := len(rules), 45; got != want {
+	if got, want := len(rules), 44; got != want {
 		t.Errorf("%d analyzers, want %d", got, want)
 	}
 	ruletest.CheckAnalyzers(t, rules, conventions.Analyzers, "Temporal convention")

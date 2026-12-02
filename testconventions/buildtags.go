@@ -4,14 +4,12 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
-	"path/filepath"
 	"regexp"
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/temporalio/lintx/internal/rule"
-	"github.com/temporalio/lintx/internal/runcache"
 	"github.com/temporalio/lintx/internal/setting"
 )
 
@@ -121,63 +119,4 @@ func refersTo(pass *analysis.Pass, file *ast.File, objects map[types.Object]bool
 // by default.
 func testOnlyImports() []string {
 	return []string{testingPackage, "github.com/stretchr/testify"}
-}
-
-type importsBuildTagSettings struct {
-	// Imports are the import path prefixes of test-only packages.
-	Imports []string `json:"imports"`
-	// Functions are test-only functions, written "path.Name".
-	Functions []string `json:"functions"`
-}
-
-func importsBuildTagRule() entry {
-	info := rule.Info{
-		ID:      "test-imports-build-tag",
-		Source:  conventionSource,
-		Summary: "a file that uses test-only packages but isn't _test.go has //go:build test_dep",
-	}
-	doc := `The convention: "Test utility files and test-only types use //go:build
-test_dep to exclude them from production builds." So only packages a
-production binary links are checked: those a main package of the module
-imports, directly or through other packages, in files a build without
-test_dep compiles. In such a package, in a file that is not a _test.go file
-and whose build constraint does not require test_dep, flags imports under
-the "imports" prefixes (testing and testify by default) and uses of the
-"functions" (quartz.NewMock by default; a failpoint package's injection
-functions are others to list). A helper package that only tests and other helpers
-import is not flagged: no binary links it, so the tag would exclude
-nothing.`
-	defaults := importsBuildTagSettings{
-		Imports:   testOnlyImports(),
-		Functions: []string{quartzPackage + ".NewMock"},
-	}
-	return simpleRule(info, doc, defaults, func(config importsBuildTagSettings) check {
-		links := runcache.New(func() *linkCache { return &linkCache{} })
-		return func(pass *analysis.Pass) {
-			reportTestOnlyUses(pass, links.Get(pass.Fset), config)
-		}
-	})
-}
-
-// reportTestOnlyUses flags the test-only imports and calls in the
-// production files of a package a binary links.
-func reportTestOnlyUses(pass *analysis.Pass, links *linkCache, config importsBuildTagSettings) {
-	decided := false
-	for _, source := range sourceFiles(pass) {
-		if source.testCode() {
-			continue
-		}
-		if !decided && !links.linked(pass, filepath.Dir(source.name)) {
-			return
-		}
-		decided = true
-		for _, spec := range source.file.Imports {
-			if path := importPath(spec); hasPathPrefix(path, config.Imports) {
-				pass.Reportf(spec.Pos(), "a file importing %s needs //go:build %s", path, testBuildTag)
-			}
-		}
-		forEachUse(pass, source.file, config.Functions, func(ident *ast.Ident, name string) {
-			pass.Reportf(ident.Pos(), "a file using %s needs //go:build %s", name, testBuildTag)
-		})
-	}
 }

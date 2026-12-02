@@ -31,9 +31,6 @@ func TestAnalyzers(t *testing.T) {
 		patterns []string
 	}{
 		{ruleID: "root-stdlib-only", root: "example.com/app", patterns: []string{"example.com/app/..."}},
-		{ruleID: "no-sibling-dependency-imports", root: "example.com/sib", patterns: []string{"example.com/sib/..."}},
-		{ruleID: "single-wiring-package", root: "example.com/wire", patterns: []string{"example.com/wire/..."}},
-		{ruleID: "shared-mock-package", root: "example.com/mocks", patterns: []string{"example.com/mocks/..."}},
 		{ruleID: "no-dependency-types-in-domain", root: "example.com/domain", patterns: []string{"example.com/domain/..."}},
 	}
 	for _, test := range tests {
@@ -85,9 +82,6 @@ func rules() []rule.Info {
 	const source = "Ben Johnson, Standard Package Layout"
 	return []rule.Info{
 		{ID: "root-stdlib-only", Source: source, Summary: "the root domain package imports only the standard library"},
-		{ID: "no-sibling-dependency-imports", Source: source, Summary: "dependency subpackages import the root domain package and never each other"},
-		{ID: "single-wiring-package", Source: source, Summary: "only package main imports more than one dependency subpackage"},
-		{ID: "shared-mock-package", Source: source, Summary: "mocks live in one shared package named mock"},
 		{ID: "no-dependency-types-in-domain", Source: source, Summary: "the root domain package's declarations expose no types from outside the standard library"},
 	}
 }
@@ -97,30 +91,14 @@ func TestAnalyzerDocs(t *testing.T) {
 	ruletest.CheckAnalyzers(t, rules(), johnson.Analyzers, "Ben Johnson")
 }
 
-// TestOnlyMainModuleHasARoot checks that packages of other modules are never
-// treated as dependency subpackages, so a main-module package importing
-// several of them is not reported, and that the rules do not apply to
-// packages of other modules being checked.
-// TestModuleWithoutRootPackage checks that a module with no package at its
-// root, which does not use the layout, gets no layering findings.
-func TestModuleWithoutRootPackage(t *testing.T) {
+// TestModuleRoot checks that, without the root flag, the package at the
+// module path is the root domain package, and only it is checked.
+func TestModuleRoot(t *testing.T) {
 	t.Parallel()
-	for _, ruleID := range []string{"no-sibling-dependency-imports", "single-wiring-package", "shared-mock-package"} {
+	for ruleID, module := range map[string]string{"root-stdlib-only": "stdlibmod", "no-dependency-types-in-domain": "typesmod"} {
 		t.Run(ruleID, func(t *testing.T) {
 			t.Parallel()
-			dir := filepath.Join(analysistest.TestData(), "noroot")
-			analysistest.Run(t, dir, analyzerFor(t, ruleID, ""), "example.com/noroot/...")
-		})
-	}
-}
-
-func TestOnlyMainModuleHasARoot(t *testing.T) {
-	t.Parallel()
-	for _, ruleID := range []string{"no-sibling-dependency-imports", "single-wiring-package"} {
-		t.Run(ruleID, func(t *testing.T) {
-			t.Parallel()
-			dir := filepath.Join(analysistest.TestData(), "modmode")
-			analysistest.Run(t, dir, analyzerFor(t, ruleID, ""), "example.com/mainmod/...", "example.com/dep/...")
+			analysistest.Run(t, filepath.Join(analysistest.TestData(), module), ruletest.Analyzer(t, johnson.NewAnalyzers, "", ruleID), "./...")
 		})
 	}
 }

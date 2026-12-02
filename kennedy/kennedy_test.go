@@ -1,7 +1,6 @@
 package kennedy_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,28 +26,8 @@ func TestAnalyzers(t *testing.T) {
 			Settings: `{"layers":[{"name":"top","paths":["top/**"]},{"name":"base","paths":["base/**"]}],"foundation":"base"}`,
 			Patterns: []string{"base/...", "top/..."},
 		},
-		ruletest.Case{Rule: "discover-interfaces", Patterns: []string{"discover"}},
 		ruletest.Case{Rule: "only-main-exits", Patterns: []string{"exits/..."}},
 	)
-}
-
-// TestModuleUses checks the rules that see how the module's other packages
-// use a package.
-func TestModuleUses(t *testing.T) {
-	t.Parallel()
-	loaded := ruletest.LoadModule(t, filepath.Join(analysistest.TestData(), "modptr"))
-	tests := []struct {
-		rule  string
-		paths []string
-	}{
-		{rule: "discover-interfaces", paths: []string{"example.com/modptr/hooks", "example.com/modptr/api/v1"}},
-	}
-	for _, test := range tests {
-		t.Run(test.rule, func(t *testing.T) {
-			t.Parallel()
-			ruletest.Run(t, loaded, ruletest.Analyzer(t, kennedy.NewAnalyzers, "", test.rule), test.paths...)
-		})
-	}
 }
 
 func TestBadFlags(t *testing.T) {
@@ -84,7 +63,6 @@ func TestAnalyzerDocs(t *testing.T) {
 		{ID: "layer-direction", Source: source, Summary: "imports go down the layers app, business, foundation, never up"},
 		{ID: "no-same-layer-imports", Source: source, Summary: "packages in the same layer do not import each other"},
 		{ID: "foundation-no-logging", Source: source, Summary: "foundation packages do not log"},
-		{ID: "discover-interfaces", Source: source, Summary: "discover interfaces from concrete code instead of designing them first"},
 		{ID: "only-main-exits", Source: source, Summary: "only func main shuts the program down"},
 	}
 	ruletest.CheckAnalyzers(t, rules, kennedy.Analyzers, source)

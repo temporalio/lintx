@@ -2,7 +2,6 @@ package conventions
 
 import (
 	"go/ast"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -40,7 +39,6 @@ func layoutRules() []goRule {
 	forbidden := &typesImportSettings{Forbidden: []string{serverDir, clientDir}}
 	boundary := &apiBoundarySettings{}
 	return []goRule{
-		componentRootImportsRule(),
 		{
 			info: info(conventionSource, "types-minimal-imports", "types.go imports no implementation packages"),
 			doc: "Flags an import in a file named types.go whose path has an element in the forbidden setting " +
@@ -68,18 +66,6 @@ func layoutRules() []goRule {
 	}
 }
 
-// componentRootImportsRule describes the rule that a component's root package does not import its own server or client.
-func componentRootImportsRule() goRule {
-	return goRule{
-		info: info(conventionSource, "component-root-imports", "a component's root package does not import its own server or client"),
-		doc: "In a component's root package, one whose directory has both a server and a client " +
-			"subdirectory, flags an import of <package>/server, <package>/client or a package below them. A " +
-			"package with only a client (or only a server) subpackage, such as a driver wrapper, is not split " +
-			"into a component's halves.",
-		check: checkComponentRootImports,
-	}
-}
-
 func importPath(spec *ast.ImportSpec) string {
 	return strings.Trim(spec.Path.Value, "\"`")
 }
@@ -90,34 +76,6 @@ func eachImport(pass *analysis.Pass, visit func(file *ast.File, spec *ast.Import
 			visit(file, spec)
 		}
 	}
-}
-
-// isComponentRoot reports whether the package's directory has both a server
-// and a client subdirectory: the two halves of a component.
-func isComponentRoot(pass *analysis.Pass) bool {
-	dir := filepath.Dir(fileName(pass, pass.Files[0]))
-	for _, half := range []string{serverDir, clientDir} {
-		if info, err := os.Stat(filepath.Join(dir, half)); err != nil || !info.IsDir() {
-			return false
-		}
-	}
-	return true
-}
-
-func checkComponentRootImports(pass *analysis.Pass) {
-	if !isComponentRoot(pass) {
-		return
-	}
-	own := pass.Pkg.Path()
-	eachImport(pass, func(_ *ast.File, spec *ast.ImportSpec) {
-		imported := importPath(spec)
-		for _, dir := range []string{serverDir, clientDir} {
-			below := own + pathSeparator + dir
-			if imported == below || strings.HasPrefix(imported, below+pathSeparator) {
-				pass.Reportf(spec.Pos(), "a component's root package must not import its own %s package", dir)
-			}
-		}
-	})
 }
 
 func checkTypesImports(pass *analysis.Pass, forbidden *typesImportSettings) {

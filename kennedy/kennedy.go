@@ -9,7 +9,6 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/temporalio/lintx/internal/rule"
-	"github.com/temporalio/lintx/internal/runcache"
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
@@ -19,7 +18,6 @@ const (
 	layerDirectionID    = "layer-direction"
 	sameLayerID         = "no-same-layer-imports"
 	foundationLoggingID = "foundation-no-logging"
-	discoverID          = "discover-interfaces"
 	onlyMainExitsID     = "only-main-exits"
 )
 
@@ -36,7 +34,6 @@ func catalog() []rule.Info {
 		{ID: layerDirectionID, Source: source, Summary: "imports go down the layers app, business, foundation, never up"},
 		{ID: sameLayerID, Source: source, Summary: "packages in the same layer do not import each other"},
 		{ID: foundationLoggingID, Source: source, Summary: "foundation packages do not log"},
-		{ID: discoverID, Source: source, Summary: "discover interfaces from concrete code instead of designing them first"},
 		{ID: onlyMainExitsID, Source: source, Summary: "only func main shuts the program down"},
 	}
 }
@@ -52,13 +49,11 @@ func newAnalyzers() []*analysis.Analyzer {
 
 // buildAnalyzers builds the package's analyzers.
 func buildAnalyzers() []*analysis.Analyzer {
-	indexes := runcache.New(func() *moduleIndexes { return &moduleIndexes{} })
 	return []*analysis.Analyzer{
 		newSemantics(),
 		newLayerDirection(),
 		newSameLayer(),
 		newFoundationLogging(),
-		newDiscover(indexes),
 		newOnlyMainExits(),
 	}
 }

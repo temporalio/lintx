@@ -222,78 +222,6 @@ func failpointCases() []ruleCase {
 			settings: (failpoints),
 		},
 		{id: "test-helper-build-tag", packages: []string{"project/helpertag", "project/helpertagmain", "project/tagged/helpertag"}},
-		{id: "test-imports-build-tag", packages: []string{
-			"project/importstag", "project/importstag/cmd/tool", "project/importstag/linkedlib", "project/importstag/deep",
-			"project/importstag/tagonly", "project/importstag/testonly", "project/importstag/nestedlib", "project/importstag/ignoredlib",
-			"project/tagged/importstag",
-		}},
-	}
-}
-
-// transitionsRejected is the message for a transition without a test that
-// illegal transitions are rejected.
-const transitionsRejected = "has no test asserting that illegal transitions are rejected"
-
-// negativeCases cover the rule that requires negative tests, with its
-// default entry.
-func negativeCases() []ruleCase {
-	return append([]ruleCase{
-		{
-			id: "rejection-tested",
-			packages: []string{
-				"project/transitions/untested",
-				"project/transitions/internal",
-				"project/transitions/external",
-				"project/transitions/externalonly",
-			},
-			extra: []string{
-				"project/transitions/external/fsm.go:11: transitionC " + transitionsRejected,
-				"project/transitions/external/fsm_test.go:1: TransitionB " + transitionsRejected,
-				"project/transitions/internal/fsm.go:20: Transition " + transitionsRejected,
-				"project/transitions/internal/fsm.go:34: transitionUntested " + transitionsRejected,
-				"project/transitions/internal/fsm.go:36: TransitionNoReject " + transitionsRejected,
-				"project/transitions/internal/fsm.go:38: transitionByConstructor " + transitionsRejected,
-				"project/transitions/untested/fsm.go:7: Transition " + transitionsRejected,
-				"project/transitions/untested/fsm.go:9: transitionTo " + transitionsRejected,
-			},
-		},
-		{
-			name: "empty settings keep the default entry", id: "rejection-tested", settings: (`{}`),
-			packages: []string{"project/transitions/untested"},
-			extra: []string{
-				"project/transitions/untested/fsm.go:7: Transition " + transitionsRejected,
-				"project/transitions/untested/fsm.go:9: transitionTo " + transitionsRejected,
-			},
-		},
-	}, configuredNegativeCases()...)
-}
-
-// configuredNegativeCases cover the rule that requires negative tests, with
-// configured entries.
-func configuredNegativeCases() []ruleCase {
-	configured := (`{"entries": [
-		{"name": "cycles", "functions": "(?i)^(add(edge|batch)|ingestbatch|link)", "mention": "(?i)cycl"},
-		{"name": "stale writes", "functions": "(?i)^(apply|write|ingest)", "packages": "(^|/)replication(/|$)", "mention": "(?i)stale"}
-	]}`)
-	return []ruleCase{
-		{
-			name: "two entries for one function", id: "rejection-tested", packages: []string{"project/transitions/external"},
-			settings: (`{"entries": [
-				{"name": "illegal transitions", "functions": "(?i)^transition"},
-				{"name": "bad moves", "functions": "^TransitionB$"}
-			]}`),
-			extra: []string{
-				"project/transitions/external/fsm.go:11: transitionC " + transitionsRejected,
-				"project/transitions/external/fsm_test.go:1: TransitionB " + transitionsRejected,
-				"project/transitions/external/fsm_test.go:1: TransitionB has no test asserting that bad moves are rejected",
-			},
-		},
-		{name: "graph cycles", id: "rejection-tested", settings: configured, packages: []string{"project/graph"}, extra: []string{
-			"project/graph/graph.go:7: AddEdge has no test asserting that cycles are rejected",
-		}},
-		{name: "stale writes", id: "rejection-tested", settings: configured, packages: []string{"project/replication", "project/notreplication"}, extra: []string{
-			"project/replication/replication.go:9: WriteThing has no test asserting that stale writes are rejected",
-		}},
 	}
 }
 
@@ -318,7 +246,7 @@ func structureCases() []ruleCase {
 func TestRules(t *testing.T) {
 	t.Parallel()
 	pkgs := loadTestdata(t)
-	cases := slices.Concat(assertionCases(), failpointCases(), negativeCases(), structureCases())
+	cases := slices.Concat(assertionCases(), failpointCases(), structureCases())
 	for _, c := range cases {
 		if c.name == "" {
 			c.settings = ""

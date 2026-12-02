@@ -22,7 +22,7 @@ func TestAnalyzers(t *testing.T) {
 	want := []string{
 		"testify-assertions-only", "require-in-setup", "advance-mock-clock", "clock-injected", "test-logger",
 		"error-log-opt-out-comment", "failpoints-over-interfaces", "failpoint-key-enum", "failpoint-handle-released",
-		"failpoint-wait-context", "test-helper-build-tag", "test-imports-build-tag", "rejection-tested",
+		"failpoint-wait-context", "test-helper-build-tag",
 		"duplicated-test-helpers", "test-max-wait", "doc-go",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -46,10 +46,6 @@ func TestBadSettingsAreRejected(t *testing.T) {
 		{id: "require-in-setup", raw: `{"setup": "("}`, flag: "require_in_setup.setup"},
 		{id: "failpoints-over-interfaces", raw: `{"pattern": "("}`, flag: "failpoints_over_interfaces.pattern"},
 		{id: "test-helper-build-tag", raw: `{"pattern": "("}`, flag: "test_helper_build_tag.pattern"},
-		{id: "rejection-tested", raw: `{"entries": [{"name": "x", "functions": "("}]}`, flag: "rejection_tested.entries"},
-		{id: "rejection-tested", raw: `{"entries": [{"name": "x", "packages": "("}]}`, flag: "rejection_tested.entries"},
-		{id: "rejection-tested", raw: `{"entries": [{"name": "x", "mention": "("}]}`, flag: "rejection_tested.entries"},
-		{id: "rejection-tested", raw: `{"entries": [{"bogus": 1}]}`, flag: "rejection_tested.entries"},
 		{id: "test-max-wait", raw: `{"max": "soon"}`, flag: "test_max_wait.max"},
 		{id: "duplicated-test-helpers", raw: `{"minStatements": "two"}`, flag: "duplicated_test_helpers.minStatements"},
 	}

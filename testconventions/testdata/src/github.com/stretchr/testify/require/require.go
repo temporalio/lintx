@@ -17,10 +17,6 @@ func Error(t TestingT, err error, msgs ...any) {}
 
 func ErrorIs(t TestingT, err, target error, msgs ...any) {}
 
-func ErrorContains(t TestingT, err error, contains string, msgs ...any) {}
-
-func Equal(t TestingT, expected, actual any, msgs ...any) {}
-
 func Panics(t TestingT, f func(), msgs ...any) {}
 
 func Zero() {}

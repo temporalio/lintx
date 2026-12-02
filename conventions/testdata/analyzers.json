@@ -343,14 +343,6 @@
     ]
   },
   {
-    "rule": "component-root-imports",
-    "packages": [
-      "project/componentroot",
-      "project/libroot",
-      "project/halfroot"
-    ]
-  },
-  {
     "rule": "types-minimal-imports",
     "packages": [
       "project/typesimports",

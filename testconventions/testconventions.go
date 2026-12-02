@@ -27,9 +27,7 @@ type entry struct {
 	// configure binds the rule's settings to the analyzer's flags and sets
 	// its Run.
 	configure func(analyzer *analysis.Analyzer)
-	// facts are the analysis facts the rule exchanges between packages.
-	facts []analysis.Fact
-	doc   string
+	doc       string
 }
 
 // compiledRule makes a rule whose settings, read from the analyzer's flags
@@ -65,8 +63,6 @@ func definitions() []entry {
 		failpointHandleRule(),
 		failpointWaitContextRule(),
 		helperBuildTagRule(),
-		importsBuildTagRule(),
-		rejectionTestedRule(),
 		duplicatedHelpersRule(),
 		maxWaitRule(),
 		docGoRule(),
@@ -88,9 +84,8 @@ func buildAnalyzers() []*analysis.Analyzer {
 	analyzers := make([]*analysis.Analyzer, 0, len(rules))
 	for _, definition := range rules {
 		analyzer := &analysis.Analyzer{
-			Name:      rule.AnalyzerName(definition.info.ID),
-			Doc:       syntax.AnalyzerDoc(definition.info, definition.doc),
-			FactTypes: definition.facts,
+			Name: rule.AnalyzerName(definition.info.ID),
+			Doc:  syntax.AnalyzerDoc(definition.info, definition.doc),
 		}
 		definition.configure(analyzer)
 		analyzers = append(analyzers, analyzer)
