@@ -1,4 +1,4 @@
-package specificerror
+package presence
 
 import (
 	"go/ast"
