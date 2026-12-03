@@ -31,3 +31,5 @@ Each package above that holds rules from a source exports `var Analyzers []*anal
 To run a package with onelint, add it with `exports: Analyzers`. Leave out analyzers you don't want with `disable`, and set a flag as `<analyzer>.<flag>`. onelint's README shows the configuration.
 
 In `.onelint.yaml`, write a JSON flag's value as one quoted string, such as `layer_direction.layers: '[{"name":"app","paths":["app/**"]}]'`. A YAML list or map reaches the flag as Go's text for it, which is not JSON.
+
+A rule that reimplements another linter's check honours that linter's suppression comments, such as `//nolint:revive`, `//lint:ignore` or `//revive:disable`. The rule drops the finding before golangci-lint sees it. When `nolintlint` is on, a comment that names the other linter and the lintx entry together is reported as unused for the entry. Name only the other linter, or only the lintx entry. Where the other linter reports nothing on that line, name the lintx entry.
