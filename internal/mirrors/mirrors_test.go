@@ -4,6 +4,7 @@ import (
 	"go/parser"
 	"go/token"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ type span struct {
 func spans(directives []mirrors.Directive) []span {
 	got := make([]span, 0, len(directives))
 	for _, d := range directives {
-		if !d.Borrowed || d.Pos.File != "f.go" {
+		if d.Pos.File != "f.go" {
 			got = append(got, span{Rules: "not borrowed from f.go"})
 			continue
 		}
@@ -273,58 +274,17 @@ func FuzzBorrowedDirectives(f *testing.F) {
 			t.Skip()
 		}
 		for _, d := range mirrors.BorrowedDirectives(fset, file, borrowedCatalog(), positionIn(fset)) {
-			if len(d.Rules) == 0 || !d.Borrowed {
+			if len(d.Rules) == 0 {
 				t.Errorf("BorrowedDirectives(%q) returned %+v", comment, d)
 			}
 		}
 	})
 }
 
-// TestBorrowedSilences checks which checks each kind of directive written
-// for another linter silences.
-func TestBorrowedSilences(t *testing.T) {
-	t.Parallel()
-	assertion := rule.Mirror{Linter: rule.Revive, Check: "unchecked-type-assertion"}
-	exported := rule.Mirror{Linter: rule.Revive, Check: "exported"}
-	deprecated := rule.Mirror{Linter: rule.Staticcheck, Check: "SA1019"}
-	getter := rule.Mirror{Linter: "protogetter"}
-	every := []rule.Mirror{
-		deprecated,
-		{Linter: rule.Staticcheck, Check: "ST1003"},
-		{Linter: "stylecheck", Check: "ST1003"},
-		assertion,
-		exported,
-		getter,
-	}
-	tests := []struct {
-		comment string
-		want    []rule.Mirror
-	}{
-		{"//nolint:protogetter", []rule.Mirror{getter}},
-		{"//nolint:revive,protogetter", []rule.Mirror{assertion, exported, getter}},
-		{"//nolint", every},
-		{"//nolint:all", every},
-		{"//lint:ignore SA1019 reason", []rule.Mirror{deprecated}},
-		{"//revive:disable-line:exported", []rule.Mirror{exported}},
-	}
-	for _, test := range tests {
-		t.Run(test.comment, func(t *testing.T) {
-			t.Parallel()
-			got := borrowedIn(t, "package p\n\nvar a = 1 "+test.comment+"\n")
-			if len(got) != 1 {
-				t.Fatalf("BorrowedDirectives() = %+v, want one directive", got)
-			}
-			if diff := cmp.Diff(test.want, got[0].Silences); diff != "" {
-				t.Errorf("Silences mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
 func TestDirectiveCovers(t *testing.T) {
 	t.Parallel()
-	line := mirrors.Directive{Pos: mirrors.Position{File: "a.go", Line: 10}, Rules: []string{"x", "y"}, Reason: "r"}
-	file := line
+	lines := mirrors.Directive{Pos: mirrors.Position{File: "a.go", Line: 10}, EndLine: 11, Rules: []string{"x", "y"}}
+	file := lines
 	file.Scope = mirrors.FileScope
 	finding := func(path string, lineNumber int, entry string) mirrors.Finding {
 		return mirrors.Finding{RuleID: entry, Pos: mirrors.Position{File: path, Line: lineNumber}}
@@ -335,12 +295,12 @@ func TestDirectiveCovers(t *testing.T) {
 		finding   mirrors.Finding
 		want      bool
 	}{
-		{name: "same line", directive: line, finding: finding("a.go", 10, "x"), want: true},
-		{name: "next line", directive: line, finding: finding("a.go", 11, "y"), want: true},
-		{name: "two lines below", directive: line, finding: finding("a.go", 12, "x")},
-		{name: "line above", directive: line, finding: finding("a.go", 9, "x")},
-		{name: "other rule", directive: line, finding: finding("a.go", 10, "z")},
-		{name: "other file", directive: line, finding: finding("b.go", 10, "x")},
+		{name: "first line", directive: lines, finding: finding("a.go", 10, "x"), want: true},
+		{name: "last line", directive: lines, finding: finding("a.go", 11, "y"), want: true},
+		{name: "after the range", directive: lines, finding: finding("a.go", 12, "x")},
+		{name: "line above", directive: lines, finding: finding("a.go", 9, "x")},
+		{name: "other rule", directive: lines, finding: finding("a.go", 10, "z")},
+		{name: "other file", directive: lines, finding: finding("b.go", 10, "x")},
 		{name: "file scope far away", directive: file, finding: finding("a.go", 500, "x"), want: true},
 		{name: "file scope other rule", directive: file, finding: finding("a.go", 500, "z")},
 	}
@@ -350,63 +310,53 @@ func TestDirectiveCovers(t *testing.T) {
 			if got := test.directive.Covers(test.finding); got != test.want {
 				t.Errorf("Covers(%v) = %v, want %v", test.finding, got, test.want)
 			}
-		})
-	}
-}
-
-func TestSuppressedMirroredFinding(t *testing.T) {
-	t.Parallel()
-	errcheck := rule.Mirror{Linter: "errcheck"}
-	revive := rule.Mirror{Linter: rule.Revive, Check: "unhandled-error"}
-	finding := mirrors.Finding{RuleID: "rule", Pos: at("a.go", 3), Mirrors: []rule.Mirror{errcheck, revive}}
-	borrowed := func(line int, silences ...rule.Mirror) mirrors.Directive {
-		return mirrors.Directive{
-			Pos: at("a.go", line), EndLine: line, Rules: []string{"rule"}, Scope: mirrors.RangeScope,
-			Borrowed: true, Silences: silences,
-		}
-	}
-	tests := []struct {
-		name       string
-		directives []mirrors.Directive
-		kept       bool
-	}{
-		{name: "nothing", kept: true},
-		{name: "one of the checks", directives: []mirrors.Directive{borrowed(3, errcheck)}, kept: true},
-		{name: "both checks at once", directives: []mirrors.Directive{borrowed(3, errcheck, revive)}},
-		{name: "both checks by two directives", directives: []mirrors.Directive{borrowed(3, errcheck), borrowed(3, revive)}},
-		{name: "a directive elsewhere", directives: []mirrors.Directive{borrowed(3, errcheck), borrowed(4, revive)}, kept: true},
-		{name: "a directive not borrowed", directives: []mirrors.Directive{{Pos: at("a.go", 3), Rules: []string{"rule"}, Reason: "r"}}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			if kept := !mirrors.Suppressed(finding, test.directives); kept != test.kept {
-				t.Errorf("Suppressed() = %v, want the finding kept: %v", !kept, test.kept)
+			if got := mirrors.Suppressed(test.finding, []mirrors.Directive{test.directive}); got != test.want {
+				t.Errorf("Suppressed(%v) = %v, want %v", test.finding, got, test.want)
 			}
 		})
 	}
-	unmirrored := finding
-	unmirrored.Mirrors = nil
-	if !mirrors.Suppressed(unmirrored, []mirrors.Directive{borrowed(3, errcheck)}) {
-		t.Errorf("Suppressed() = false, want a finding naming no checks suppressed by any borrowed directive")
+	if mirrors.Suppressed(finding("a.go", 10, "x"), nil) {
+		t.Errorf("Suppressed() with no directives = true")
 	}
 }
 
-// at is a position on a line of a file.
-func at(file string, line int) mirrors.Position {
-	return mirrors.Position{File: file, Line: line}
-}
-
-func TestCategory(t *testing.T) {
+// TestBorrowedNolintProperties checks that a nolint comment naming any set of
+// linters covers exactly the rules mirroring one of them. It tries every
+// non-empty set of the linters the catalog mirrors and one it does not, in
+// both orders.
+func TestBorrowedNolintProperties(t *testing.T) {
 	t.Parallel()
-	checks := []rule.Mirror{{Linter: "errcheck"}, {Linter: rule.Revive, Check: "unhandled-error"}}
-	if diff := cmp.Diff(checks, mirrors.ParseCategory(mirrors.Category(checks...))); diff != "" {
-		t.Errorf("ParseCategory(Category()) mismatch (-want +got):\n%s", diff)
-	}
-	if got := mirrors.ParseCategory("other"); got != nil {
-		t.Errorf("ParseCategory(other) = %v, want nil", got)
-	}
-	if got := (mirrors.Position{File: "a.go", Line: 3, Column: 4}).String(); got != "a.go:3:4" {
-		t.Errorf("Position.String() = %q", got)
+	catalog := borrowedCatalog()
+	linters := []string{rule.Staticcheck, "stylecheck", rule.Revive, "protogetter", "gocritic"}
+	for set := 1; set < 1<<len(linters); set++ {
+		var named []string
+		for index, linter := range linters {
+			if set&(1<<index) != 0 {
+				named = append(named, linter)
+			}
+		}
+		var want []string
+		for _, info := range catalog {
+			if slices.ContainsFunc(info.Mirrors, func(m rule.Mirror) bool { return slices.Contains(named, m.Linter) }) {
+				want = append(want, info.ID)
+			}
+		}
+		reversed := slices.Clone(named)
+		slices.Reverse(reversed)
+		for _, order := range [][]string{named, reversed} {
+			source := "package p\n\nvar a = 1 //nolint:" + strings.Join(order, ",") + "\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "f.go", source, parser.ParseComments)
+			if err != nil {
+				t.Fatalf("ParseFile() error = %v", err)
+			}
+			var got []string
+			if directives := mirrors.BorrowedDirectives(fset, file, catalog, positionIn(fset)); len(directives) > 0 {
+				got = directives[0].Rules
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("rules for //nolint:%s mismatch (-want +got):\n%s", strings.Join(order, ","), diff)
+			}
+		}
 	}
 }

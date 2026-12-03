@@ -22,9 +22,3 @@ func calls() {
 	//revive:enable:defer
 	flagged() // want "call of flagged"
 }
-
-func mixed() {
-	flagged() // want "call of flagged"
-	flagged() //nolint:revive // want "call of flagged"
-	flagged() //nolint:revive,gocritic // both mirrored checks
-}

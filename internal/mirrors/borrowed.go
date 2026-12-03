@@ -65,11 +65,9 @@ func BorrowedDirectives(fset *token.FileSet, file *ast.File, catalog []rule.Info
 }
 
 // silencing is what a directive written for another linter silences: the
-// IDs of the rules that mirror a check it names, and the checks themselves,
-// as the catalog's rules name them.
+// IDs of the rules that mirror a check it names.
 type silencing struct {
-	rules  []string
-	checks []rule.Mirror
+	rules []string
 }
 
 // mirroring returns what silencing the checks for which match reports true
@@ -77,20 +75,17 @@ type silencing struct {
 func mirroring(catalog []rule.Info, match func(rule.Mirror) bool) silencing {
 	var silenced silencing
 	for _, info := range catalog {
-		matched := slices.DeleteFunc(slices.Clone(info.Mirrors), func(m rule.Mirror) bool { return !match(m) })
-		if len(matched) > 0 {
+		if slices.ContainsFunc(info.Mirrors, match) {
 			silenced.rules = append(silenced.rules, info.ID)
-			silenced.checks = append(silenced.checks, matched...)
 		}
 	}
 	return silenced
 }
 
-// everyRule returns what a directive that silences everything silences: every
-// rule and every check the catalog mirrors.
+// everyRule returns what a directive that silences everything silences:
+// every rule.
 func everyRule(catalog []rule.Info) silencing {
-	silenced := mirroring(catalog, func(rule.Mirror) bool { return true })
-	silenced.rules = make([]string, 0, len(catalog))
+	silenced := silencing{rules: make([]string, 0, len(catalog))}
 	for _, info := range catalog {
 		silenced.rules = append(silenced.rules, info.ID)
 	}
@@ -98,11 +93,8 @@ func everyRule(catalog []rule.Info) silencing {
 }
 
 // borrowed builds a directive covering lines from through to.
-func borrowed(pos Position, to int, silenced silencing, text string) Directive {
-	return Directive{
-		Pos: pos, EndLine: to, Rules: silenced.rules, Silences: silenced.checks,
-		Reason: text, Scope: RangeScope, Borrowed: true,
-	}
+func borrowed(pos Position, to int, silenced silencing) Directive {
+	return Directive{Pos: pos, EndLine: to, Rules: silenced.rules, Scope: RangeScope}
 }
 
 // nolintRange is a //nolint comment, with the column and last line of its
@@ -123,7 +115,7 @@ func nolintDirectives(fset *token.FileSet, file *ast.File, catalog []rule.Info, 
 			}
 			line := fset.Position(group.End()).Line
 			ranges = append(ranges, nolintRange{
-				directive: borrowed(position(group.Pos()), line, rules, comment.Text),
+				directive: borrowed(position(group.Pos()), line, rules),
 				column:    fset.Position(group.Pos()).Column,
 				line:      line,
 			})
@@ -221,7 +213,7 @@ func staticcheckDirective(comment string, catalog []rule.Info, pos Position) (Di
 			return matched
 		})
 	})
-	directive := borrowed(pos, pos.Line, rules, comment)
+	directive := borrowed(pos, pos.Line, rules)
 	if command == "file-ignore" {
 		directive.Scope = FileScope
 	}
@@ -291,7 +283,7 @@ func (s *reviveState) directives(file string, catalog []rule.Info) []Directive {
 				continue
 			}
 			start := Position{File: file, Line: change.line}
-			directives = append(directives, borrowed(start, math.MaxInt32, rules, "revive:disable:"+name))
+			directives = append(directives, borrowed(start, math.MaxInt32, rules))
 		}
 	}
 	return directives

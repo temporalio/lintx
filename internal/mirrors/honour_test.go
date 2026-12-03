@@ -11,32 +11,21 @@ import (
 	"github.com/temporalio/lintx/internal/rule"
 )
 
-// callsOf returns an analyzer that reports each call of flagged, naming
-// the checks in mixed as reporting the calls in a function called mixed.
-func callsOf(mixed ...rule.Mirror) *analysis.Analyzer {
+// calls returns an analyzer that reports each call of flagged.
+func calls() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "calls",
 		Doc:  "reports calls of flagged",
 		Run: func(pass *analysis.Pass) (any, error) {
 			for _, file := range pass.Files {
-				for _, decl := range file.Decls {
-					fn, ok := decl.(*ast.FuncDecl)
-					if !ok || fn.Body == nil {
-						continue
-					}
-					category := ""
-					if fn.Name.Name == "mixed" {
-						category = mirrors.Category(mixed...)
-					}
-					ast.Inspect(fn.Body, func(node ast.Node) bool {
-						if call, ok := node.(*ast.CallExpr); ok {
-							if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "flagged" {
-								pass.Report(analysis.Diagnostic{Pos: call.Pos(), Message: "call of flagged", Category: category})
-							}
+				ast.Inspect(file, func(node ast.Node) bool {
+					if call, ok := node.(*ast.CallExpr); ok {
+						if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "flagged" {
+							pass.Reportf(call.Pos(), "call of flagged")
 						}
-						return true
-					})
-				}
+					}
+					return true
+				})
 			}
 			return nil, nil
 		},
@@ -45,20 +34,26 @@ func callsOf(mixed ...rule.Mirror) *analysis.Analyzer {
 
 func TestHonour(t *testing.T) {
 	t.Parallel()
-	revive := rule.Check(rule.Revive, "defer")
-	gocritic := rule.Check("gocritic", "deferInLoop")
-	info := rule.Info{ID: "calls"}.Mirroring(revive, gocritic)
-	analysistest.Run(t, analysistest.TestData(), mirrors.Honour(callsOf(revive, gocritic), info), "honour")
+	info := rule.Info{ID: "calls"}.Mirroring(rule.Check(rule.Revive, "defer"), rule.Check("gocritic", "deferInLoop"))
+	analysistest.Run(t, analysistest.TestData(), mirrors.Honour(calls(), info), "honour")
 }
 
 func TestHonourWithoutMirrors(t *testing.T) {
 	t.Parallel()
-	analyzer := callsOf()
-	run := analyzer.Run
-	if got := mirrors.Honour(analyzer, rule.Info{ID: "calls"}); got != analyzer || got.Run == nil || run == nil {
-		t.Errorf("Honour() of a rule that mirrors nothing changed the analyzer")
+	analysistest.Run(t, analysistest.TestData(), mirrors.Honour(calls(), rule.Info{ID: "calls"}), "unmirrored")
+}
+
+func TestHonourAll(t *testing.T) {
+	t.Parallel()
+	rules := []rule.Info{
+		rule.Info{ID: "calls"}.Mirroring(rule.Check(rule.Revive, "defer"), rule.Check("gocritic", "deferInLoop")),
+		{ID: "other"},
 	}
-	if rule.Whole("x") != (rule.Mirror{Linter: "x"}) {
-		t.Errorf("Whole() names a check")
-	}
+	analysistest.Run(t, analysistest.TestData(), mirrors.HonourAll([]*analysis.Analyzer{calls()}, rules)[0], "honour")
+	defer func() {
+		if recover() == nil {
+			t.Errorf("HonourAll() with a mirroring rule that has no analyzer did not panic")
+		}
+	}()
+	mirrors.HonourAll(nil, rules)
 }

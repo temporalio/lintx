@@ -3,6 +3,7 @@ package mirrors
 import (
 	"go/ast"
 	"go/token"
+	"slices"
 	"sync"
 
 	"golang.org/x/tools/go/analysis"
@@ -12,9 +13,7 @@ import (
 
 // Honour makes the analyzer of the rule drop each finding that a
 // suppression comment written for a check the rule mirrors covers, and
-// returns the analyzer. A rule that mirrors nothing is left as it is. A
-// diagnostic whose category [Category] made names the checks that report
-// it; it is dropped only when the comments silence each of them.
+// returns the analyzer. A rule that mirrors nothing is left as it is.
 func Honour(analyzer *analysis.Analyzer, info rule.Info) *analysis.Analyzer {
 	if len(info.Mirrors) == 0 {
 		return analyzer
@@ -26,7 +25,7 @@ func Honour(analyzer *analysis.Analyzer, info rule.Info) *analysis.Analyzer {
 		directives := fileDirectives(pass, catalog)
 		pass.Report = func(diagnostic analysis.Diagnostic) {
 			position := positionIn(pass.Fset)(diagnostic.Pos)
-			finding := Finding{RuleID: info.ID, Pos: position, Mirrors: ParseCategory(diagnostic.Category)}
+			finding := Finding{RuleID: info.ID, Pos: position}
 			if !Suppressed(finding, directives(diagnostic.Pos)) {
 				report(diagnostic)
 			}
@@ -70,13 +69,18 @@ func positionIn(fset *token.FileSet) func(token.Pos) Position {
 
 // HonourAll applies [Honour] to each analyzer of a rule package, given the
 // package's rules, and returns the analyzers. An analyzer is matched to the
-// rule it is named after.
+// rule it is named after. A rule that mirrors a check but has no analyzer is
+// a mistake in the package, and HonourAll panics.
 func HonourAll(analyzers []*analysis.Analyzer, rules []rule.Info) []*analysis.Analyzer {
 	for _, info := range rules {
-		for _, analyzer := range analyzers {
-			if analyzer.Name == rule.AnalyzerName(info.ID) {
-				Honour(analyzer, info)
-			}
+		index := slices.IndexFunc(analyzers, func(analyzer *analysis.Analyzer) bool {
+			return analyzer.Name == rule.AnalyzerName(info.ID)
+		})
+		switch {
+		case index >= 0:
+			Honour(analyzers[index], info)
+		case len(info.Mirrors) > 0:
+			panic("mirrors: rule " + info.ID + " mirrors other linters' checks but has no analyzer")
 		}
 	}
 	return analyzers
