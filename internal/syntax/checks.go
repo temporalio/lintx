@@ -1,0 +1,70 @@
+package syntax
+
+import (
+	"github.com/temporalio/lintx/internal/rule"
+	"golang.org/x/tools/go/analysis"
+)
+
+// docSeparator separates a rule's summary from the rest of its analyzer's
+// documentation.
+const docSeparator = "\n\n"
+
+// Reporting adapts a check that only reports diagnostics to the run
+// function an analyzer needs, which also returns a result and an error.
+func Reporting[P any](check func(P)) func(P) (any, error) {
+	return func(pass P) (any, error) {
+		check(pass)
+		return nil, nil
+	}
+}
+
+// AnalyzerDoc returns the documentation of the analyzer that implements a
+// rule: the rule's summary, a blank line, the details, a blank line, and
+// the rule's [Citation].
+func AnalyzerDoc(info rule.Info, details string) string {
+	return info.Summary + docSeparator + details + docSeparator + Citation(info.Source)
+}
+
+// Citation is the sentence that ends the documentation of the analyzer
+// that implements a rule, citing the rule's source.
+func Citation(source string) string {
+	return "Source: " + source + "."
+}
+
+// Cite returns doc, the documentation of the analyzer that implements the
+// rule of the catalog identified by id, ending with the rule's [Citation].
+// The documentation of an analyzer that implements no rule of the catalog is
+// left as it is.
+func Cite(doc string, catalog []rule.Info, id string) string {
+	for _, info := range catalog {
+		if info.ID == id {
+			return doc + docSeparator + Citation(info.Source)
+		}
+	}
+	return doc
+}
+
+// WithFiles makes each analyzer skip a package that has no Go files to
+// check, as when the build excludes them all, and returns the analyzers.
+// The rules are written for packages with files.
+func WithFiles(analyzers []*analysis.Analyzer) []*analysis.Analyzer {
+	for _, analyzer := range analyzers {
+		run := analyzer.Run
+		analyzer.Run = func(pass *analysis.Pass) (any, error) {
+			if len(pass.Files) == 0 {
+				return nil, nil
+			}
+			return run(pass)
+		}
+	}
+	return analyzers
+}
+
+// ModulePath returns the path of the module of the pass's package, or ""
+// when the driver gives no module, as outside module mode.
+func ModulePath(pass *analysis.Pass) string {
+	if pass.Module == nil {
+		return ""
+	}
+	return pass.Module.Path
+}

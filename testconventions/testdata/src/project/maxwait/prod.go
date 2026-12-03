@@ -1,0 +1,3 @@
+package maxwait
+
+func Prod() {}
