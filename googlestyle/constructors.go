@@ -1,0 +1,152 @@
+package googlestyle
+
+import (
+	"go/ast"
+	"go/types"
+	"slices"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/temporalio/lintx/internal/syntax"
+)
+
+// constructorPrefix starts the name of an exported constructor.
+const constructorPrefix = "New"
+
+// constructorNameDoc explains what constructor-name flags.
+const constructorNameDoc = "Flags an exported function named New<X> whose first result is a named type T declared in the " +
+	"package when X does not name T. Effective Go: \"the function to make new instances of ring.Ring—which is the " +
+	"definition of a constructor in Go—would normally be called NewRing\". X names T when T's words (MixedCaps words, an " +
+	"initialism such as JSONPB kept whole), with T's first letter in upper case, appear in X in order, each at a word " +
+	"boundary, so qualifiers may come before, after or between them: NewThing may return *thing, bufio.NewReaderSize " +
+	"names a Reader and NewJSONPBIndentEncoder a JSONPBEncoder. A function named just New is not flagged when T's name " +
+	"equals the package name, ignoring case, or T is the only type the package exports: \"since Ring is the only type " +
+	"exported by the package, and since the package is called ring, it's called just New\". A constructor whose first " +
+	"result is an interface is not flagged: Effective Go's constructors of an interface are named for the implementation " +
+	"they make, as crc32.NewIEEE returns hash.Hash32 and cipher.NewCTR returns a Stream. Nor is New<X> returning an " +
+	"implementation of an interface of the package that X names in the same way, as NewRateBurst returns " +
+	"*RateBurstImpl and NewReadyFuture returns *ReadyFutureImpl[T], an implementation of the generic Future[T]: " +
+	"it is named for what it constructs. A generic interface or result, whose instantiation is unknown, is " +
+	"implemented when the result has each of the interface's methods with the same number of parameters and " +
+	"results. A function returning another package's type, such as " +
+	"context.Context, constructs nothing of this package's and is not flagged."
+
+// constructorRules describes the rules about constructors.
+func constructorRules() []entry {
+	return []entry{
+		{
+			info: info("constructor-name", effectiveGo,
+				"a constructor of type T is named NewT, or New for the package's own type"),
+			doc:   constructorNameDoc,
+			check: checkConstructorName,
+		},
+	}
+}
+
+func checkConstructorName(pass *analysis.Pass) {
+	for _, fn := range syntax.FuncDecls(syntax.Production(pass.Fset, pass.Files)) {
+		if fn.Recv != nil || !fn.Name.IsExported() || !strings.HasPrefix(fn.Name.Name, constructorPrefix) {
+			continue
+		}
+		result := firstResult(pass, fn.Type.Results)
+		named := syntax.NamedOf(result)
+		if named == nil || named.Obj().Pkg() != pass.Pkg || types.IsInterface(named) {
+			continue
+		}
+		object := named.Obj()
+		typeName := object.Name()
+		exported := strings.ToUpper(typeName[:1]) + typeName[1:]
+		eponymous := fn.Name.Name == constructorPrefix &&
+			(strings.EqualFold(typeName, pass.Pkg.Name()) || onlyExportedType(pass, object))
+		x := strings.TrimPrefix(fn.Name.Name, constructorPrefix)
+		if !namesType(x, exported) && !eponymous && !namesImplemented(pass, x, result) {
+			pass.Reportf(fn.Name.Pos(), "%s returns %s; name it New%s, with any qualifier around or between its words",
+				fn.Name.Name, typeName, exported)
+		}
+	}
+}
+
+// firstResult returns the type of a function's first result, or nil when
+// it has none.
+func firstResult(pass *analysis.Pass, results *ast.FieldList) types.Type {
+	if results == nil {
+		return nil
+	}
+	return pass.TypesInfo.TypeOf(results.List[0].Type)
+}
+
+// namesType reports whether the name after New, x, names the type called
+// name: name's words appear in x in order, each starting and ending at a word
+// boundary, so that qualifiers may come before, after or between them, as in
+// NewBufferedCache, bufio.NewReaderSize or NewJSONPBIndentEncoder for a
+// JSONPBEncoder.
+func namesType(x, name string) bool {
+	rest := x
+	for _, word := range camelWords(name) {
+		found := false
+		for offset := 0; !found; {
+			index := strings.Index(rest[offset:], word)
+			if index < 0 {
+				return false
+			}
+			end := offset + index + len(word)
+			found = (offset+index == 0 || isUpper(rest[offset+index])) && (end == len(rest) || !isLower(rest[end]))
+			if found {
+				rest = rest[end:]
+			}
+			offset += index + 1
+		}
+	}
+	return true
+}
+
+// camelWords splits a MixedCaps name into its words, keeping an initialism
+// such as JSONPB or IU whole: a word starts at an upper-case letter that
+// follows a lower-case letter or digit, or that precedes a lower-case letter
+// after another upper-case letter.
+func camelWords(name string) []string {
+	var split []string
+	start := 0
+	for i := 1; i < len(name); i++ {
+		afterLower := !isUpper(name[i-1]) && isUpper(name[i])
+		endsInitialism := isUpper(name[i-1]) && isUpper(name[i]) && i+1 < len(name) && isLower(name[i+1])
+		if afterLower || endsInitialism {
+			split = append(split, name[start:i])
+			start = i
+		}
+	}
+	return append(split, name[start:])
+}
+
+func isUpper(b byte) bool { return 'A' <= b && b <= 'Z' }
+
+func isLower(b byte) bool { return 'a' <= b && b <= 'z' }
+
+// onlyExportedType reports whether typeName is the only type its package
+// exports, as Ring is the only type package ring exports.
+func onlyExportedType(pass *analysis.Pass, typeName *types.TypeName) bool {
+	scope := pass.Pkg.Scope()
+	for _, name := range scope.Names() {
+		if other, ok := scope.Lookup(name).(*types.TypeName); ok && other.Exported() && other != typeName {
+			return false
+		}
+	}
+	return typeName.Exported()
+}
+
+// namesImplemented reports whether x names, as namesType accepts, an
+// interface of the package that result implements. A generic interface,
+// or a generic result, is implemented when result has each of the
+// interface's methods with the same number of parameters and results.
+func namesImplemented(pass *analysis.Pass, x string, result types.Type) bool {
+	scope := pass.Pkg.Scope()
+	return slices.ContainsFunc(scope.Names(), func(name string) bool {
+		typeName, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || !namesType(x, name) {
+			return false
+		}
+		named, ok := typeName.Type().(*types.Named)
+		return ok && types.IsInterface(named) && implementsNamed(result, named)
+	})
+}
