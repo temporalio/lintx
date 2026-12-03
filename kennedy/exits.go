@@ -1,0 +1,124 @@
+package kennedy
+
+import (
+	"go/ast"
+	"go/types"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/temporalio/lintx/internal/rule"
+	"github.com/temporalio/lintx/internal/setting"
+	"github.com/temporalio/lintx/internal/syntax"
+)
+
+const (
+	mainName      = "main"
+	initName      = "init"
+	testMainName  = "TestMain"
+	examplePrefix = "Example"
+	exitName      = "Exit"
+	fatalPrefix   = "Fatal"
+)
+
+// exitSettings configures only-main-exits.
+type exitSettings struct {
+	// Logging lists the import paths, and path prefixes, of logging
+	// packages, whose Fatal functions end the program.
+	Logging []string `json:"logging"`
+}
+
+// exits reports whether fn ends the program: os.Exit, syscall.Exit, or a
+// Fatal function or method of a logging package or logger type. Path is
+// fn's package path as the logging list names it.
+func exits(fn *types.Func, path string, logging []string) bool {
+	if fn.Pkg() != nil && fn.Name() == exitName && (fn.Pkg().Path() == "os" || fn.Pkg().Path() == "syscall") {
+		return true
+	}
+	if !strings.HasPrefix(fn.Name(), fatalPrefix) {
+		return false
+	}
+	return matchesPackage(path, logging) || isLogger(fn, logging)
+}
+
+// mayExit reports whether a call inside decl is allowed to end the program:
+// func main of package main, func init, and, in test files, TestMain and
+// examples.
+func mayExit(pass *analysis.Pass, file *ast.File, decl *ast.FuncDecl) bool {
+	if decl.Recv != nil {
+		return false
+	}
+	name := decl.Name.Name
+	switch {
+	case name == initName:
+		return true
+	case syntax.IsTest(pass.Fset, file):
+		return name == testMainName || isExample(decl)
+	}
+	return name == mainName && pass.Pkg.Name() == mainName
+}
+
+// isExample reports whether decl is a testable example, as go test reads
+// one: Example, or Example followed by anything but a lower-case letter,
+// with no parameters.
+func isExample(decl *ast.FuncDecl) bool {
+	rest, ok := strings.CutPrefix(decl.Name.Name, examplePrefix)
+	if !ok || decl.Type.Params.NumFields() > 0 {
+		return false
+	}
+	first, _ := utf8.DecodeRuneInString(rest)
+	return rest == "" || !unicode.IsLower(first)
+}
+
+func newOnlyMainExits() *analysis.Analyzer {
+	analyzer := &analysis.Analyzer{
+		Name: rule.AnalyzerName(onlyMainExitsID),
+		Doc: syntax.Cite("only func main shuts the program down\n\n"+
+			"Flags calls of os.Exit, syscall.Exit, and functions or methods whose name starts with "+
+			"Fatal that belong to a logging package of the \"logging\" setting (as for "+
+			"foundation-no-logging) or to a type whose name contains \"logger\". Not flagged: calls "+
+			"inside func main of package main, func init, and, in test files, TestMain and testable "+
+			"examples, including function literals there. Kennedy names only main; init, TestMain and "+
+			"examples are exempt as revive's deep-exit exempts them, whose suppression comments the rule "+
+			"honours: init runs before main as part of starting the program, and go test runs TestMain "+
+			"and examples as a program's main. Calls outside function bodies are not checked.", catalog(), onlyMainExitsID),
+	}
+	configured := setting.Plain(analyzer, exitSettings{Logging: defaultLogging()})
+	analyzer.Run = setting.Run(configured, func(pass *analysis.Pass, settings exitSettings) {
+		for _, file := range syntax.Handwritten(pass.Files) {
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if ok && fn.Body != nil && !mayExit(pass, file, fn) {
+					reportExits(pass, fn.Body, settings.Logging)
+				}
+			}
+		}
+	})
+	return analyzer
+}
+
+// reportExits reports the calls in body that end the program.
+func reportExits(pass *analysis.Pass, body *ast.BlockStmt, logging []string) {
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		target := callee(pass, call)
+		if target != nil && exits(target, packagePathOf(pass, target), logging) {
+			pass.Reportf(call.Pos(), "%s shuts the program down; only func main may do that", target.FullName())
+		}
+		return true
+	})
+}
+
+// packagePathOf returns the path of fn's package relative to the module,
+// as the logging list names the module's own packages, or "".
+func packagePathOf(pass *analysis.Pass, fn *types.Func) string {
+	if fn.Pkg() == nil {
+		return ""
+	}
+	return relativePackage(pass, fn.Pkg().Path())
+}
