@@ -32,12 +32,17 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), ruleInfos()))
+}
+
+// ruleInfos describes the package's rules.
+func ruleInfos() []rule.Info {
 	all := table()
 	infos := make([]rule.Info, 0, len(all))
 	for _, e := range all {
 		infos = append(infos, e.info)
 	}
-	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), infos))
+	return infos
 }
 
 // buildAnalyzers builds the package's analyzers.

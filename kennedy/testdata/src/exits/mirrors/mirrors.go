@@ -4,7 +4,7 @@ package mirrors
 
 import "os"
 
-// nolint:revive,deep-exit
+// nolint:revive
 func covered() {
 	os.Exit(1)
 }
