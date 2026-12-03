@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
@@ -256,9 +257,10 @@ const docSentenceHow = "Checks the doc comments of exported declarations in non-
 func docRules() []entry {
 	return []entry{
 		{
-			info: info(idDocSentence, sourceReview, "doc comments are full sentences that begin with the name being documented"),
-			how:  docSentenceHow,
-			run:  checkDocSentences,
+			info: info(idDocSentence, sourceReview, "doc comments are full sentences that begin with the name being documented").
+				Mirroring(rule.Check(rule.Revive, "exported"), rule.Whole("golint")),
+			how: docSentenceHow,
+			run: checkDocSentences,
 		},
 	}
 }

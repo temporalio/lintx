@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -48,6 +49,7 @@ func deferInLoopSpec() spec {
 			"returns by design. A defer of something the iteration creates, such as f, _ := os.Open(name); "+
 			"defer f.Close(), or of nothing the iteration selects, such as mu.Lock(); defer mu.Unlock(), "+
 			"is still flagged.").
+		mirroring(rule.Check(rule.Revive, "defer"), rule.Check("gocritic", "deferInLoop")).
 		checking(checkDeferInLoop)
 }
 

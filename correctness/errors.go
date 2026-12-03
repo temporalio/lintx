@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -19,6 +20,7 @@ func errorSpecs() []spec {
 		newSpec("strconv-error", "check strconv parse errors",
 			"Flags a call to a strconv function that returns an error when the call is a statement on its own "+
 				"or its error result is assigned to the blank identifier.").
+			mirroring(rule.Whole("errcheck")).
 			checking(checkStrconvError),
 		uncheckedCloseSpec(),
 		errorStringConcatSpec(),
@@ -44,6 +46,7 @@ func uncheckedCloseSpec() spec {
 			"errors.New or an error variable that an enclosing if statement's condition checks with err != nil "+
 			"(alone or joined to others by &&), since the operation has already failed and its error is "+
 			"reported, so a lost write has nothing more to report.").
+		mirroring(rule.Whole("errcheck")).
 		checking(checkUncheckedClose)
 }
 

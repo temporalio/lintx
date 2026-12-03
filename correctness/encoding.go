@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -21,6 +22,7 @@ func encodingSpecs() []spec {
 				"flagged, because nothing is copied: a variable declared without a value (var m T), a variable "+
 				"declared from or assigned a composite literal (m := T{...}, var m = T{...}, m = T{...}), and a struct type that holds the "+
 				"message through an embedded pointer, such as struct{ *pb.Info }, whose copies share the message.").
+			mirroring(rule.Check("govet", "copylocks")).
 			checking(checkProtoCopy),
 		protoGetterSpec(),
 		testifyProtoEqualSpec(),
@@ -88,6 +90,7 @@ func protoGetterSpec() spec {
 			"zero value passes (False, Zero, Empty, Nil, or Equal, EqualValues or Exactly against a constant "+
 			"zero or nil), where getters would turn a nil message into a silent pass instead of a failing "+
 			"test. Each read is reported at the field name.").
+		mirroring(rule.Whole("protogetter")).
 		checking(checkProtoGetter)
 }
 

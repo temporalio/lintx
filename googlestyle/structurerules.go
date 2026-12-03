@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
@@ -86,12 +87,12 @@ const noConstructorGoroutineDoc = "Flags go statements directly in the body of i
 func initializationRules() []entry {
 	return []entry{
 		{
-			info:  info("init-only-for-setup", effectiveGo, "use init only for initialization that declarations cannot express"),
+			info:  info("init-only-for-setup", effectiveGo, "use init only for initialization that declarations cannot express").Mirroring(rule.Whole("gochecknoinits")),
 			doc:   noInitDoc,
 			check: checkInit,
 		},
 		{
-			info:  info("mutable-globals", googleStyle, "no mutable package-level variables"),
+			info:  info("mutable-globals", googleStyle, "no mutable package-level variables").Mirroring(rule.Whole("gochecknoglobals")),
 			doc:   mutableGlobalsDoc,
 			check: checkMutableGlobals,
 		},

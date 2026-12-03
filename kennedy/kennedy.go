@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"github.com/temporalio/lintx/internal/mirrors"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -34,7 +35,7 @@ func catalog() []rule.Info {
 		{ID: layerDirectionID, Source: source, Summary: "imports go down the layers app, business, foundation, never up"},
 		{ID: sameLayerID, Source: source, Summary: "packages in the same layer do not import each other"},
 		{ID: foundationLoggingID, Source: source, Summary: "foundation packages do not log"},
-		{ID: onlyMainExitsID, Source: source, Summary: "only func main shuts the program down"},
+		rule.Info{ID: onlyMainExitsID, Source: source, Summary: "only func main shuts the program down"}.Mirroring(rule.Check(rule.Revive, "deep-exit")),
 	}
 }
 
@@ -44,7 +45,7 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	return syntax.WithFiles(buildAnalyzers())
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), catalog()))
 }
 
 // buildAnalyzers builds the package's analyzers.

@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/mirrors"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -32,7 +33,12 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	return syntax.WithFiles(buildAnalyzers())
+	all := rules()
+	infos := make([]rule.Info, 0, len(all))
+	for _, r := range all {
+		infos = append(infos, r.info)
+	}
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), infos))
 }
 
 // buildAnalyzers builds the package's analyzers.

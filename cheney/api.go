@@ -14,6 +14,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
@@ -107,7 +108,7 @@ const narrowParamsDetail = "Flags parameters of type *os.File, *bytes.Buffer, *b
 func apiRules() []entry {
 	return []entry{
 		{
-			info:   info(idEarlyReturn, "return early: guard clauses, not nested ifs"),
+			info:   info(idEarlyReturn, "return early: guard clauses, not nested ifs").Mirroring(rule.Check(rule.Revive, "early-return")),
 			detail: earlyReturnDetail,
 			check:  checkEarlyReturn,
 		},

@@ -40,7 +40,7 @@ func packageNameRules() []entry {
 	return []entry{
 		{
 			info: info(genericNameID, googleStyle+"; Dave Cheney; Bill Kennedy, Ardan Labs (Ultimate Go, Service)",
-				"no package named util, common, helpers, misc, base, types, interfaces or models"),
+				"no package named util, common, helpers, misc, base, types, interfaces or models").Mirroring(rule.Check(rule.Revive, "package-naming")),
 			doc: "Flags a package whose name is in the configured list (setting \"names\"), unless its path " +
 				"relative to the module matches a glob in the setting \"exemptPaths\". External test packages " +
 				"are not checked separately. The default list is the Google Go Style Guide's, which holds " +

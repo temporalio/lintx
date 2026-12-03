@@ -3,6 +3,7 @@ package hygiene
 import (
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/mirrors"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -27,22 +28,27 @@ const (
 
 // rules describes the package's rules.
 func rules() []rule.Info {
-	rules := []struct{ id, summary string }{
-		{gotoID, "no goto"},
-		{markerCommentsID, "no XXX, HACK or BUG markers in comments"},
-		{repeatedStringsID, "no string literal repeated three or more times in a package"},
-		{selectDoneID, "every blocking select also waits on ctx.Done()"},
-		{goroutineSendID, "goroutines send on buffered channels or select on ctx.Done()"},
-		{lockBlockingID, "no lock held across a blocking call"},
-		{lockOrderID, "functions taking several locks document the lock order"},
-		{blackBoxTestsID, "black-box tests use an external _test package"},
-		{testPortsID, "no hardcoded ports in tests"},
-		{testPathsID, "no hardcoded or hand-made temporary paths in tests"},
-		{benchmarkLoopID, "benchmarks use b.Loop() or reset the timer correctly"},
+	// mirrors are the checks of other linters a rule reimplements, whose
+	// suppression comments suppress it too.
+	rules := []struct {
+		id, summary string
+		mirrors     []rule.Mirror
+	}{
+		{gotoID, "no goto", nil},
+		{markerCommentsID, "no XXX, HACK or BUG markers in comments", []rule.Mirror{rule.Whole("godox")}},
+		{repeatedStringsID, "no string literal repeated three or more times in a package", []rule.Mirror{rule.Whole("goconst")}},
+		{selectDoneID, "every blocking select also waits on ctx.Done()", nil},
+		{goroutineSendID, "goroutines send on buffered channels or select on ctx.Done()", nil},
+		{lockBlockingID, "no lock held across a blocking call", nil},
+		{lockOrderID, "functions taking several locks document the lock order", nil},
+		{blackBoxTestsID, "black-box tests use an external _test package", []rule.Mirror{rule.Whole("testpackage")}},
+		{testPortsID, "no hardcoded ports in tests", nil},
+		{testPathsID, "no hardcoded or hand-made temporary paths in tests", []rule.Mirror{rule.Whole("usetesting")}},
+		{benchmarkLoopID, "benchmarks use b.Loop() or reset the timer correctly", nil},
 	}
 	infos := make([]rule.Info, 0, len(rules))
 	for _, entry := range rules {
-		infos = append(infos, rule.Info{ID: entry.id, Source: source, Summary: entry.summary})
+		infos = append(infos, rule.Info{ID: entry.id, Source: source, Summary: entry.summary}.Mirroring(entry.mirrors...))
 	}
 	return infos
 }
@@ -53,7 +59,7 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	return syntax.WithFiles(buildAnalyzers())
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), rules()))
 }
 
 // buildAnalyzers builds the package's analyzers.

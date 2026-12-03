@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/runcache"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -45,7 +46,8 @@ func errorRules() []entry {
 			check: checkWrapLast,
 		},
 		{
-			info: info("error-compare-is", googleStyle, "compare errors with errors.Is and errors.As, never == or a type assertion"),
+			info: info("error-compare-is", googleStyle, "compare errors with errors.Is and errors.As, never == or a type assertion").
+				Mirroring(rule.Whole("errorlint")),
 			doc: "Flags == and != where either side has the error interface type and neither side is nil, and type " +
 				"assertions and type switches on a value of the error interface type. Bodies of methods named Is, As, Unwrap " +
 				"and Error are not checked.",

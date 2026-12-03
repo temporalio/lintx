@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"github.com/temporalio/lintx/internal/mirrors"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/setting"
 	"github.com/temporalio/lintx/internal/syntax"
@@ -77,7 +78,8 @@ func rules() []entry {
 func serverRules() []entry {
 	return []entry{
 		{
-			info: info(serverTimeoutsID, letsGo, "every http.Server sets ReadTimeout, ReadHeaderTimeout, WriteTimeout and IdleTimeout"),
+			info: info(serverTimeoutsID, letsGo, "every http.Server sets ReadTimeout, ReadHeaderTimeout, WriteTimeout and IdleTimeout").
+				Mirroring(rule.Check("gosec", "G112")),
 			doc: httpScope + "Flags an http.Server composite literal with keyed fields that leaves out any of the " +
 				"timeouts (configurable with the \"fields\" setting), and new(http.Server). Not flagged: a server built in a test helper, a function " +
 				"(or a function literal inside one) with a parameter of type *testing.T, *testing.B, *testing.F or testing.TB, which only tests can call: " +
@@ -131,7 +133,7 @@ func requestRules() []entry {
 func resourceRules() []entry {
 	return []entry{
 		{
-			info: info(dbContextID, letsGo, "database calls use the *Context variants with a deadline"),
+			info: info(dbContextID, letsGo, "database calls use the *Context variants with a deadline").Mirroring(rule.Whole("noctx")),
 			doc: allScope + "Flags calls to database/sql methods that have a variant with a Context suffix, " +
 				"and calls to a Context variant whose context argument is context.Background() or " +
 				"context.TODO(). Whether another context has a deadline cannot be checked.",
@@ -218,7 +220,12 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	return syntax.WithFiles(buildAnalyzers())
+	all := rules()
+	infos := make([]rule.Info, 0, len(all))
+	for _, r := range all {
+		infos = append(infos, r.info)
+	}
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), infos))
 }
 
 // buildAnalyzers builds the package's analyzers.

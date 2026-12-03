@@ -3,6 +3,7 @@ package correctness
 import (
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/mirrors"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -24,6 +25,13 @@ func newSpec(id, summary, detail string) spec {
 		info:   rule.Info{ID: id, Source: source, Summary: summary},
 		detail: detail,
 	}
+}
+
+// mirroring records the checks of other linters the rule reimplements,
+// whose suppression comments suppress it too.
+func (s spec) mirroring(mirrors ...rule.Mirror) spec {
+	s.info = s.info.Mirroring(mirrors...)
+	return s
 }
 
 func (s spec) checking(check func(pass *analysis.Pass)) spec {
@@ -57,7 +65,12 @@ var Analyzers = newAnalyzers()
 
 // newAnalyzers returns a new copy of the package's analyzers.
 func newAnalyzers() []*analysis.Analyzer {
-	return syntax.WithFiles(buildAnalyzers())
+	all := specs()
+	infos := make([]rule.Info, 0, len(all))
+	for _, s := range all {
+		infos = append(infos, s.info)
+	}
+	return syntax.WithFiles(mirrors.HonourAll(buildAnalyzers(), infos))
 }
 
 // buildAnalyzers builds the package's analyzers.

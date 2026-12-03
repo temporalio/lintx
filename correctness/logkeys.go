@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/setting"
 )
 
@@ -100,12 +101,14 @@ func logSpecs() []spec {
 				"Key field of a slog.Attr or zap.Field (an adapter between the two), and x.Key or x.Key() "+
 				"followed by x.Value or x.Value() as its value (an adapter from another key-value type, such as "+
 				"zap.Any(t.Key(), t.Value())).").
+			mirroring(rule.Whole("sloglint"), rule.Whole("loggercheck")).
 			checking(checkLogKeyValue),
 		newSpec(logKeyStyleID, "log keys use one naming style",
 			"Classifies every constant key found by log-key-value as snake_case, camelCase, kebab-case, "+
 				"any of them (one lowercase word) or none. Flags keys that fit no style, and keys of another style "+
 				"than the configured one. Settings: {\"style\": \"auto\" | \"snake\" | \"camel\" | \"kebab\"}; "+
 				"with auto, the default, the first key in the package that is not a single word sets the style.").
+			mirroring(rule.Whole("sloglint")).
 			configuring(func(analyzer *analysis.Analyzer) {
 				settings := setting.Plain(analyzer, keyStyleSettings{Style: defaultKeyStyle()}, checkKeyStyleSettings)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, value keyStyleSettings) { checkLogKeyStyle(pass, value.Style) })

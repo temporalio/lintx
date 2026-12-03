@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/setting"
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -398,7 +399,7 @@ const contextInStructHow = "Flags struct fields of type context.Context, includi
 func contextRules() []entry {
 	return []entry{
 		{
-			info: info(idContextInStruct, sourceReview, "don't store a context.Context in a struct field"),
+			info: info(idContextInStruct, sourceReview, "don't store a context.Context in a struct field").Mirroring(rule.Whole("containedctx")),
 			how:  contextInStructHow,
 			configure: func(analyzer *analysis.Analyzer) {
 				settings := setting.Plain(analyzer, defaultContextSettings(), nil)
@@ -414,7 +415,8 @@ func contextRules() []entry {
 			run: checkCustomContext,
 		},
 		{
-			info: info(idContextKey, sourceReview, "context keys are unexported, non-built-in types"),
+			info: info(idContextKey, sourceReview, "context keys are unexported, non-built-in types").
+				Mirroring(rule.Check(rule.Revive, "context-keys-type"), rule.Whole("golint"), rule.Check(rule.Staticcheck, "SA1029")),
 			how: "Flags context.WithValue calls whose key is not of an unexported named type (or a pointer to one): " +
 				"built-in types, exported types and unnamed types are flagged. A key of interface or type parameter type " +
 				"is not flagged, since its dynamic type is chosen where the key is defined, not where it is passed on; " +
