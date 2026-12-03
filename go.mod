@@ -3,6 +3,7 @@ module github.com/temporalio/lintx
 go 1.27.4
 
 require (
+	github.com/google/go-cmp v0.7.0
 	go.temporal.io/testx v0.0.0-20261206073458-c973d3f23eac
 	golang.org/x/tools v0.50.0
 )
