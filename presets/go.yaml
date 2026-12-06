@@ -2,6 +2,7 @@ name: lintx/go
 
 sources:
   errortype: fillmore-labs.com/errortype@v0.0.7
+  lintx: github.com/temporalio/lintx
 
 formatters:
   golangci-lint:
@@ -46,6 +47,15 @@ linters:
           disable: [fieldalignment]
       ineffassign: true
       iotamixing: true
+      lintx/googlestyle:
+        analyzers:
+          channel_direction: true
+          errorf_wrap_last: true
+          format_quote_verb: true
+          generic_package_name: true
+      lintx/repoconventions:
+        analyzers:
+          signature_layout: true
       nilerr: true
       revive:
         exclude:
@@ -103,14 +113,3 @@ linters:
           checks: [all, -ST1000]
       testifylint: true
       unused: true
-
-      # Pending lintx PR #3.
-      # lintx/googlestyle:
-      #   analyzers:
-      #     channel_direction: true
-      #     errorf_wrap_last: true
-      #     format_quote_verb: true
-      #     generic_package_name: true
-      # lintx/repoconventions:
-      #   analyzers:
-      #     signature_layout: true

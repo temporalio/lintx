@@ -2,6 +2,7 @@ package lintx_test
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -26,30 +27,90 @@ func (s *presetsSuite) TestDefinitions() {
 
 	var mu sync.Mutex
 	names := make(map[string]string)
-	for _, path := range paths {
-		s.Run(filepath.Base(path), func(s *presetsSuite) {
-			data, err := os.ReadFile(path)
+	for _, presetPath := range paths {
+		s.Run(filepath.Base(presetPath), func(s *presetsSuite) {
+			data, err := os.ReadFile(presetPath)
 			s.NoError(err)
 			var preset struct {
-				Name    string   `yaml:"name"`
-				Extends []string `yaml:"extends"`
+				Name       string        `yaml:"name"`
+				Extends    []string      `yaml:"extends"`
+				Sources    yaml.MapSlice `yaml:"sources"`
+				Formatters struct {
+					GolangCI yaml.MapSlice `yaml:"golangci-lint"`
+				} `yaml:"formatters"`
+				Linters struct {
+					GolangCI struct {
+						Checks yaml.MapSlice `yaml:"checks"`
+					} `yaml:"golangci-lint"`
+				} `yaml:"linters"`
 			}
-			s.NoError(yaml.Unmarshal(data, &preset))
+			s.Require().NoError(yaml.UnmarshalWithOptions(data, &preset, yaml.UseOrderedMap()))
 
 			s.NotEmpty(strings.TrimSpace(preset.Name), "missing preset name")
 			mu.Lock()
 			previous, exists := names[preset.Name]
 			if !exists {
-				names[preset.Name] = path
+				names[preset.Name] = presetPath
 			}
 			mu.Unlock()
 			s.False(exists, "preset name %q also used by %s", preset.Name, previous)
 
 			for _, target := range preset.Extends {
-				info, err := os.Stat(filepath.Join(filepath.Dir(path), target))
+				info, err := os.Stat(filepath.Join(filepath.Dir(presetPath), target))
 				s.NoError(err, "extends target %q", target)
 				s.True(info.Mode().IsRegular(), "extends target %q is not a regular file", target)
 			}
+
+			s.requireSortedKeys("sources", preset.Sources)
+			s.requireSortedKeys("formatters.golangci-lint", preset.Formatters.GolangCI)
+			checks := preset.Linters.GolangCI.Checks
+			s.requireSortedKeys("linters.golangci-lint.checks", checks)
+			sources := preset.Sources.ToMap()
+			for _, check := range checks {
+				key := check.Key.(string)
+				alias, relative, custom := strings.Cut(key, "/")
+				if !custom || check.Value == false {
+					continue
+				}
+				source, ok := sources[alias].(string)
+				s.Require().True(ok && source != "", "missing source %q for %s", alias, key)
+				module, _, _ := strings.Cut(source, "@")
+				s.requirePackageAnalyzers(key, path.Join(module, relative), check.Value)
+			}
 		})
+	}
+}
+
+func (s *presetsSuite) requireSortedKeys(section string, mapping yaml.MapSlice) {
+	s.T().Helper()
+	keys := make([]string, 0, len(mapping))
+	for _, item := range mapping {
+		key, ok := item.Key.(string)
+		s.Require().True(ok, "%s has a non-string key %v", section, item.Key)
+		keys = append(keys, key)
+	}
+	s.Require().IsIncreasing(keys, "%s keys must be alphabetical", section)
+}
+
+func (s *presetsSuite) requirePackageAnalyzers(key, pkg string, value any) {
+	s.T().Helper()
+	check, ok := value.(yaml.MapSlice)
+	s.Require().True(ok, "%s must define an analyzers mapping", key)
+	analyzers, ok := check.ToMap()["analyzers"].(yaml.MapSlice)
+	s.Require().True(ok, "%s must define an analyzers mapping", key)
+	s.requireSortedKeys(key+".analyzers", analyzers)
+	for _, entry := range analyzers {
+		if entry.Value == false {
+			continue
+		}
+		name := entry.Key.(string)
+		exported := false
+		for _, analyzer := range analyzersByPackage[pkg] {
+			if analyzer.Name == name {
+				exported = true
+				break
+			}
+		}
+		s.Require().True(exported, "%s does not export analyzer %q", pkg, name)
 	}
 }
