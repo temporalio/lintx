@@ -19,6 +19,21 @@ func TestWorkflowcheck(t *testing.T) {
 	parallelsuite.Run(t, &workflowcheckSuite{})
 }
 
+func (s *workflowcheckSuite) TestAnalyzerExport() {
+	analyzers := Analyzers
+	s.Require().Len(analyzers, 1)
+	a := analyzers[0]
+	s.Require().NotNil(a)
+	s.Equal("workflowcheck", a.Name)
+	s.NoError(analysis.Validate(analyzers))
+
+	for _, name := range []string{"decls", "skip"} {
+		f := a.Flags.Lookup(name)
+		s.Require().NotNil(f, "missing flag %q", name)
+		s.Equal("", f.DefValue, "default for flag %q", name)
+	}
+}
+
 func (s *workflowcheckSuite) TestFlagValues() {
 	a := newAnalyzer()
 	s.NoError(a.Flags.Set("decls", `{"time.Now":false}`))
