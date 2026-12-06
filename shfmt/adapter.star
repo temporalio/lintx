@@ -1,12 +1,13 @@
 # Check or format the selected shell scripts with shfmt.
+load("onelint:filetool.star", "batched")
+
 spec = {
     "api": 1,
     "name": "shfmt",
-    "section": "format",
     "phase": "format",
     "files": ["**/*.sh"],
     "scope": "files",
-    "options": {"args": "string-list"},
+    "options": {"args": {"type": "string-list", "default": [], "doc": "Extra command-line arguments."}},
 }
 
 def commands(mode, config, target):
@@ -14,14 +15,9 @@ def commands(mode, config, target):
     files = path.args(target.match(spec["files"]))
     if not files:
         return []
-    args = config.strings("args") + (["-w"] if mode == "fix" else ["-d"])
-    cmd = {"name": "shfmt", "args": args}
-    groups = batch(args, files)
-    if len(groups) > 1:
-        cmd["batches"] = groups
-    else:
-        cmd["args"] = args + files
-    return [{"command": cmd}]
+    args = config.options.args + (["-w"] if mode == "fix" else ["-d"])
+    return [run(batched("shfmt", args, files), exits = [1])]
+
 
 def findings(stdout, stderr, output):
     return []

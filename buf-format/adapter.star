@@ -1,13 +1,14 @@
 # Format selected .proto files from their top-level Buf workspace or module.
+load("onelint:filetool.star", "batched")
+
 spec = {
     "api": 1,
     "name": "buf-format",
-    "section": "format",
     "phase": "format",
     "files": ["**/*.proto"],
     "requires": ["buf.yaml", "buf.work.yaml"],
     "scope": "module",
-    "options": {"args": "string-list"},
+    "options": {"args": {"type": "string-list", "default": [], "doc": "Extra command-line arguments."}},
 }
 
 BUF_CONFIGS = ["**/buf.yaml", "**/buf.work.yaml"]
@@ -57,23 +58,15 @@ def workspace_flags(target):
 
 def commands(mode, config, target):
     flags = workspace_flags(target)
-    base = ["format"] + config.strings("args") + (["-w"] if mode == "fix" else ["-d", "--exit-code"])
+    base = ["format"] + config.options.args + (["-w"] if mode == "fix" else ["-d", "--exit-code"])
     runs = []
     for root in sorted(flags):
         dir = path.rel(path.join(".", target.repo_prefix), root)
         if dir == None:
             dir = root
-        cmd = {"name": "buf", "args": base}
-        name = "buf-format"
-        if dir != ".":
-            cmd["dir"] = path.native(dir)
-            name += " (" + dir + ")"
-        groups = batch(base, flags[root])
-        if len(groups) > 1:
-            cmd["batches"] = groups
-        else:
-            cmd["args"] = base + flags[root]
-        runs.append({"name": name, "command": cmd, "dir": path.native(dir), "issues_exit": ISSUES_EXIT})
+        cmd = batched("buf", base, flags[root], dir = path.native(dir) if dir != "." else "")
+        qualifier = "(" + dir + ")" if dir != "." else ""
+        runs.append(run(cmd, qualifier = qualifier, dir = path.native(dir), exits = [ISSUES_EXIT]))
     return runs
 
 def findings(stdout, stderr, output):

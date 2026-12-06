@@ -1,14 +1,13 @@
 spec = {
     "api": 1,
     "name": "buf-lint",
-    "section": "lint",
     "phase": "lint",
     "scope": "module",
     "files": ["**/*.proto"],
     "requires": ["buf.yaml", "buf.work.yaml"],
     # Buf reads its own config. Pass repeated --path or an alternate --config in args.
-    "options": {"args": "string-list"},
-    "policy": {"blocking": {
+    "options": {"args": {"type": "string-list", "default": [], "doc": "Extra command-line arguments."}},
+    "findings": {"blocking": {
         "rule": "COMPILE",
         "excluded_note": " (in an excluded file, but it stops buf from checking the module)",
         "unowned_note": " (in a file that onelint does not own, but it stops buf from checking the module)",
@@ -40,18 +39,10 @@ def _run(root, prefix, args):
     dir = path.rel(path.join(".", prefix), root)
     if dir == None:
         dir = root
-    command = {"name": "buf", "args": args}
-    name = spec["name"]
-    if dir != ".":
-        command["dir"] = path.native(dir)
-        name += " (" + dir + ")"
-    return {
-        "name": name,
-        "command": command,
-        "dir": path.native(dir),
-        "from_stdout": True,
-        "issues_exit": 100,
-    }
+    cmd = command(["buf"] + args, dir = path.native(dir) if dir != "." else "")
+    qualifier = "(" + dir + ")" if dir != "." else ""
+    return run(cmd, qualifier = qualifier, dir = path.native(dir), report = "stdout", exits = [100])
+
 
 def commands(mode, config, target):
     if mode == "fix":
@@ -65,7 +56,7 @@ def commands(mode, config, target):
     roots = [root for root in _roots(target) if _has_file(root, protos) and (not changed or _has_file(root, changes))]
     if not roots:
         return []
-    args = ["lint"] + config.strings("args") + ["--error-format=json"]
+    args = ["lint"] + config.options.args + ["--error-format=json"]
     return [_run(root, target.repo_prefix, args) for root in roots]
 
 def findings(stdout, stderr, output):
@@ -75,15 +66,15 @@ def findings(stdout, stderr, output):
         line = line.strip()
         if not line:
             continue
-        finding = json.decode(line, default = False)
-        if finding != None and type(finding) != "dict":
+        item = json.decode(line, default = False)
+        if item != None and type(item) != "dict":
             fail("reading buf lint output, line %d: expected a JSON object" % (index + 1))
-        fields = {key: value for key, value in (finding or {}).items() if value != None}
-        out.append({
-            "file": fields.get("path", ""),
-            "line": fields.get("start_line", 0),
-            "col": fields.get("start_column", 0),
-            "rule": fields.get("type", ""),
-            "message": fields.get("message", ""),
-        })
+        fields = {key: value for key, value in (item or {}).items() if value != None}
+        out.append(finding(
+            file = fields.get("path", ""),
+            line = fields.get("start_line", 0),
+            col = fields.get("start_column", 0),
+            rule = fields.get("type", ""),
+            message = fields.get("message", ""),
+        ))
     return out
