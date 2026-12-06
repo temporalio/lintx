@@ -18,8 +18,7 @@ onelint init
 
 ### Presets
 
-Pick one preset in `extends`. `standard` includes `go`, and `strict`
-includes both `standard` and `go`.
+Pick one preset in `extends`.
 
 ```yaml
 sources:
@@ -27,16 +26,12 @@ sources:
 extends: [lintx/presets/standard]
 ```
 
-- `lintx/go` enables selected golangci-lint checks, errortype, and checks from
-  `googlestyle`, `repoconventions`, and `workflowcheck`, plus the `gci`
-  and `gofumpt` formatters.
-- `lintx/standard` adds tool adapters for applicable files and time-skipping
-  checks for Temporal code.
+- `lintx/standard` is a good starting point for Go projects at Temporal: the
+  Go linters and formatters, a set of lintx rules, the tool adapters (each
+  runs only when its files exist), and the time-skipping checks for Temporal
+  code.
 - `lintx/strict` is reserved for the strictest set. It adds nothing to
   `standard` yet.
-- `lintx/nilaway` runs the upstream NilAway analyzer with its default settings.
-  To opt in, add `lintx/presets/nilaway` to `extends`. On an existing codebase,
-  use onelint's `new-only` setting to report new findings.
 
 Run `onelint config` to see the resolved configuration and the names of the
 presets that set each value. Run `onelint check` to lint your repository.
