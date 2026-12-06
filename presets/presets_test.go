@@ -1,4 +1,4 @@
-package lintx_test
+package presets_test
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/temporalio/lintx/internal/analyzerregistry"
 	"go.temporal.io/testx/parallelsuite"
 )
 
@@ -21,7 +22,7 @@ func TestPresets(t *testing.T) {
 }
 
 func (s *presetsSuite) TestDefinitions() {
-	paths, err := filepath.Glob("presets/*.yaml")
+	paths, err := filepath.Glob("*.yaml")
 	s.NoError(err)
 	s.NotEmpty(paths, "no preset YAML files found")
 
@@ -105,7 +106,7 @@ func (s *presetsSuite) requirePackageAnalyzers(key, pkg string, value any) {
 		}
 		name := entry.Key.(string)
 		exported := false
-		for _, analyzer := range analyzersByPackage[pkg] {
+		for _, analyzer := range analyzerregistry.ByPackage[pkg] {
 			if analyzer.Name == name {
 				exported = true
 				break
