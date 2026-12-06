@@ -1,7 +1,7 @@
 name: lintx/go
 
 sources:
-  lintx: github.com/temporalio/lintx
+  errortype: fillmore-labs.com/errortype@v0.0.7
 
 formatters:
   golangci-lint:
@@ -27,6 +27,12 @@ linters:
                   desc: use github.com/google/uuid instead
       durationcheck: true
       errcheck: true
+      errortype/analyzer:
+        analyzers:
+          errortype:
+            settings:
+              # Report inconsistent pointer and value use only, not style.
+              style-check: false
       exhaustive:
         settings:
           # A default case counts as handling the remaining values.
@@ -40,9 +46,6 @@ linters:
           disable: [fieldalignment]
       ineffassign: true
       iotamixing: true
-      lintx/errortype:
-        analyzers:
-          errortype: true
       nilerr: true
       revive:
         exclude:

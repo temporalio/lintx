@@ -3,7 +3,6 @@ package lintx_test
 import (
 	"testing"
 
-	"github.com/temporalio/lintx/errortype"
 	"github.com/temporalio/lintx/workflowcheck"
 	"golang.org/x/tools/go/analysis"
 )
@@ -15,9 +14,6 @@ func TestAnalyzerExports(t *testing.T) {
 		analyzers []*analysis.Analyzer
 		flags     []setting
 	}{
-		{"errortype", errortype.Analyzers, []setting{
-			{"style-check", "false", "true"},
-		}},
 		{"workflowcheck", workflowcheck.Analyzers, []setting{
 			{"decls", "", `{"time.Now":false}`},
 			{"skip", "", `generated\.go$`},
