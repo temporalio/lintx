@@ -158,18 +158,22 @@ from checks a rule mirrors.
 
 ### Add tests
 
-Put analyzer tests in the package they exercise and fixture code under its
-`testdata/` directory. Use `internal/ruletest` to run rules against fixtures
+Put package-specific tests in the package they exercise and fixture code under
+its `testdata/` directory. Use `internal/ruletest` to run rules against fixtures
 with `// want` comments and check rule documentation and suppressions.
 
 Put test cases in methods on a suite from `go.temporal.io/testx/parallelsuite`.
 Call `parallelsuite.Run` from each top-level `Test` function.
 
-Register new analyzer packages in `internal/analyzerregistry/registry.go`.
-The root `analyzers_test.go` discovers packages that export analyzers and
-checks that they are registered. It also checks that analyzer names are unique
-and that the registered analyzer count matches a fixed total. Update that
-total deliberately when you add or remove a rule.
+Put cross-package analyzer and preset tests in the `tests/` module. Its
+separate `go.mod` keeps upstream analyzers and the YAML parser used by these
+tests out of the root module's dependency graph. `make test` runs both modules.
+
+Register new analyzer packages in `tests/internal/analyzerregistry/registry.go`.
+`tests/analyzers_test.go` discovers packages in the root module that export
+analyzers and checks that they are registered. It also checks that analyzer names
+are unique and that the registered analyzer count matches a fixed total. Update
+that total deliberately when you add or remove a rule.
 
 ### Edit adapters and presets
 
@@ -178,8 +182,9 @@ Set its phase, declare its options, and define how it runs and reports
 findings. [onelint adapter tutorial](https://github.com/temporalio/onelint/blob/main/docs/adapters.md)
 
 Edit `presets/*.yaml` to change the shared configuration. Keep source,
-formatter, check, and analyzer keys sorted. Run `go test ./presets` to
-validate preset definitions and enabled analyzer names.
+formatter, check, and analyzer keys sorted. Run
+`go -C tests test -run '^TestPresets$' .` to validate preset definitions and
+enabled analyzer names.
 
 ### Release
 

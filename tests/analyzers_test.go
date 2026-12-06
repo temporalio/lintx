@@ -1,4 +1,4 @@
-package lintx_test
+package tests_test
 
 import (
 	"go/ast"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/temporalio/lintx/internal/analyzerregistry"
+	"github.com/temporalio/lintx/tests/internal/analyzerregistry"
 	"go.temporal.io/testx/parallelsuite"
 )
 
@@ -26,6 +26,7 @@ func TestAnalyzerExports(t *testing.T) {
 }
 
 func (s *analyzerExportsSuite) TestRegisteredPackages() {
+	const root = ".."
 	registered := make(map[string]bool)
 	for pkg := range analyzerregistry.ByPackage {
 		if pkg == analyzerregistry.ModulePath || strings.HasPrefix(pkg, analyzerregistry.ModulePath+"/") {
@@ -35,12 +36,14 @@ func (s *analyzerExportsSuite) TestRegisteredPackages() {
 
 	discovered := make(map[string]bool)
 	fset := token.NewFileSet()
-	err := filepath.WalkDir(".", func(file string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if name := d.Name(); file != "." && (name == "testdata" || name == "internal" || strings.HasPrefix(name, ".")) {
+			if name := d.Name(); file != root &&
+				(name == "testdata" || name == "internal" || strings.HasPrefix(name, ".") ||
+					file == filepath.Join(root, "tests")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -53,7 +56,11 @@ func (s *analyzerExportsSuite) TestRegisteredPackages() {
 			return err
 		}
 		if exportsAnalyzer(parsed) {
-			pkg := path.Join(analyzerregistry.ModulePath, filepath.ToSlash(filepath.Dir(file)))
+			dir, err := filepath.Rel(root, filepath.Dir(file))
+			if err != nil {
+				return err
+			}
+			pkg := path.Join(analyzerregistry.ModulePath, filepath.ToSlash(dir))
 			discovered[pkg] = true
 		}
 		return nil

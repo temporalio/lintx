@@ -1,6 +1,7 @@
-package presets_test
+package tests_test
 
 import (
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -9,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
-	"github.com/temporalio/lintx/internal/analyzerregistry"
+	"github.com/temporalio/lintx/tests/internal/analyzerregistry"
 	"go.temporal.io/testx/parallelsuite"
 )
 
@@ -22,7 +23,8 @@ func TestPresets(t *testing.T) {
 }
 
 func (s *presetsSuite) TestDefinitions() {
-	paths, err := filepath.Glob("*.yaml")
+	const presetsDir = "../presets"
+	paths, err := fs.Glob(os.DirFS(presetsDir), "*.yaml")
 	s.NoError(err)
 	layers := map[string][]string{
 		"go.yaml":       nil,
@@ -37,7 +39,7 @@ func (s *presetsSuite) TestDefinitions() {
 	names := make(map[string]string)
 	for _, presetPath := range paths {
 		s.Run(filepath.Base(presetPath), func(s *presetsSuite) {
-			data, err := os.ReadFile(presetPath)
+			data, err := os.ReadFile(filepath.Join(presetsDir, presetPath))
 			s.NoError(err)
 			var preset struct {
 				Name       string        `yaml:"name"`
@@ -61,7 +63,7 @@ func (s *presetsSuite) TestDefinitions() {
 			}
 
 			for _, target := range preset.Extends {
-				info, err := os.Stat(filepath.Join(filepath.Dir(presetPath), target))
+				info, err := os.Stat(filepath.Join(presetsDir, filepath.Dir(presetPath), target))
 				s.NoError(err, "extends target %q", target)
 				s.True(info.Mode().IsRegular(), "extends target %q is not a regular file", target)
 			}

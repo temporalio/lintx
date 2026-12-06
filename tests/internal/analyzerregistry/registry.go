@@ -28,7 +28,7 @@ import (
 
 const ModulePath = "github.com/temporalio/lintx"
 
-// ByPackage lists the analyzer exports checked by the root and preset tests.
+// ByPackage lists the analyzer exports checked by the analyzer export and preset tests.
 var ByPackage = map[string][]*analysis.Analyzer{
 	"fillmore-labs.com/errortype/analyzer": {errortype.Analyzer},
 	ModulePath + "/bourgon":                bourgon.Analyzers,
