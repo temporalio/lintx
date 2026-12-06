@@ -23,7 +23,8 @@ Pick one preset in `extends`.
 ```yaml
 sources:
   lintx: github.com/temporalio/lintx@<version>
-extends: [lintx/presets/standard]
+extends:
+  - lintx/presets/standard
 ```
 
 - `lintx/standard` is a good starting point for Go projects at Temporal: the
