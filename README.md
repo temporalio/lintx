@@ -92,12 +92,6 @@ linters:
               layers:
                 - name: app
                   paths: ["app/**"]
-      lintx/temporal-workflowcheck:
-        analyzers:
-          workflowcheck:
-            settings:
-              decls:
-                time.Now: false
 ```
 
 See the onelint documentation for preset overrides, `exclude`, and the
