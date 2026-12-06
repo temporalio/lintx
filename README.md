@@ -165,11 +165,9 @@ Put cross-package analyzer and preset tests in the `tests/` module. Its
 separate `go.mod` keeps upstream analyzers and the YAML parser used by these
 tests out of the root module's dependency graph. `make test` runs both modules.
 
-Register new analyzer packages in `tests/internal/analyzerregistry/registry.go`.
-`tests/analyzers_test.go` discovers packages in the root module that export
-analyzers and checks that they are registered. It also checks that analyzer names
-are unique and that the registered analyzer count matches a fixed total. Update
-that total deliberately when you add or remove a rule.
+The tests scan the root module for packages that export analyzers, then run a
+generated program to enumerate their analyzers. Update `expectedAnalyzerCount`
+in `tests/analyzers_test.go` when you add or remove a rule.
 
 ### Edit adapters and presets
 

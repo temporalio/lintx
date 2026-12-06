@@ -1,16 +1,13 @@
 package tests_test
 
 import (
-	"go/ast"
-	"go/parser"
+	"fmt"
 	"go/token"
-	"io/fs"
-	"path"
-	"path/filepath"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/temporalio/lintx/tests/internal/analyzerregistry"
 	"go.temporal.io/testx/parallelsuite"
 )
 
@@ -25,71 +22,20 @@ func TestAnalyzerExports(t *testing.T) {
 	parallelsuite.Run(t, &analyzerExportsSuite{})
 }
 
-func (s *analyzerExportsSuite) TestRegisteredPackages() {
-	const root = ".."
-	registered := make(map[string]bool)
-	for pkg := range analyzerregistry.ByPackage {
-		if pkg == analyzerregistry.ModulePath || strings.HasPrefix(pkg, analyzerregistry.ModulePath+"/") {
-			registered[pkg] = true
-		}
-	}
-
-	discovered := make(map[string]bool)
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if name := d.Name(); file != root &&
-				(name == "testdata" || name == "internal" || strings.HasPrefix(name, ".") ||
-					file == filepath.Join(root, "tests")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
-			return nil
-		}
-		parsed, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		if exportsAnalyzer(parsed) {
-			dir, err := filepath.Rel(root, filepath.Dir(file))
-			if err != nil {
-				return err
-			}
-			pkg := path.Join(analyzerregistry.ModulePath, filepath.ToSlash(dir))
-			discovered[pkg] = true
-		}
-		return nil
-	})
+func (s *analyzerExportsSuite) TestNonEmptyPackages() {
+	inventory, err := discoveredAnalyzers()
 	s.Require().NoError(err)
-	s.Require().Equal(discovered, registered, "analyzer-exporting packages must match the registry")
-}
-
-func exportsAnalyzer(file *ast.File) bool {
-	for _, decl := range file.Decls {
-		decl, ok := decl.(*ast.GenDecl)
-		if !ok || decl.Tok != token.VAR {
-			continue
-		}
-		for _, spec := range decl.Specs {
-			for _, name := range spec.(*ast.ValueSpec).Names {
-				if name.Name == "Analyzers" || name.Name == "Analyzer" {
-					return true
-				}
-			}
-		}
+	for _, pkg := range slices.Sorted(maps.Keys(inventory.ByPackage)) {
+		s.Require().NotEmpty(inventory.ByPackage[pkg], "%s exports no analyzers", pkg)
 	}
-	return false
 }
 
 func (s *analyzerExportsSuite) TestUniqueNames() {
+	inventory, err := discoveredAnalyzers()
+	s.Require().NoError(err)
 	packagesByName := make(map[string]string)
-	for pkg, analyzers := range analyzerregistry.ByPackage {
-		for _, a := range analyzers {
+	for _, pkg := range slices.Sorted(maps.Keys(inventory.ByPackage)) {
+		for _, a := range inventory.ByPackage[pkg] {
 			previous, exists := packagesByName[a.Name]
 			s.Require().False(exists, "analyzer %q exported by both %s and %s", a.Name, previous, pkg)
 			packagesByName[a.Name] = pkg
@@ -97,12 +43,25 @@ func (s *analyzerExportsSuite) TestUniqueNames() {
 	}
 }
 
-func (s *analyzerExportsSuite) TestTotalCount() {
-	counts := make(map[string]int, len(analyzerregistry.ByPackage))
-	total := 0
-	for pkg, analyzers := range analyzerregistry.ByPackage {
-		counts[pkg] = len(analyzers)
-		total += len(analyzers)
+func (s *analyzerExportsSuite) TestValidNames() {
+	inventory, err := discoveredAnalyzers()
+	s.Require().NoError(err)
+	for _, pkg := range slices.Sorted(maps.Keys(inventory.ByPackage)) {
+		for _, a := range inventory.ByPackage[pkg] {
+			s.Require().True(token.IsIdentifier(a.Name), "%s exports analyzer %q with an invalid name", pkg, a.Name)
+		}
 	}
-	s.Require().Equal(expectedAnalyzerCount, total, "analyzer counts by package: %v", counts)
+}
+
+func (s *analyzerExportsSuite) TestTotalCount() {
+	inventory, err := discoveredAnalyzers()
+	s.Require().NoError(err)
+	var counts strings.Builder
+	total := 0
+	for _, pkg := range slices.Sorted(maps.Keys(inventory.ByPackage)) {
+		count := len(inventory.ByPackage[pkg])
+		fmt.Fprintf(&counts, "\n%s: %d", pkg, count)
+		total += count
+	}
+	s.Require().Equal(expectedAnalyzerCount, total, "analyzer counts by package:%s", counts.String())
 }

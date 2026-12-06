@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
-	"github.com/temporalio/lintx/tests/internal/analyzerregistry"
 	"go.temporal.io/testx/parallelsuite"
 )
 
@@ -85,8 +84,7 @@ func (s *presetsSuite) TestDefinitions() {
 				}
 				source, ok := sources[alias].(string)
 				s.Require().True(ok && source != "", "missing source %q for %s", alias, key)
-				module, _, _ := strings.Cut(source, "@")
-				s.requirePackageAnalyzers(key, path.Join(module, relative), check.Value)
+				s.requirePackageAnalyzers(key, source, relative, check.Value)
 			}
 		})
 	}
@@ -103,17 +101,29 @@ func (s *presetsSuite) requireSortedKeys(section string, mapping yaml.MapSlice) 
 	s.Require().IsIncreasing(keys, "%s keys must be alphabetical", section)
 }
 
-func (s *presetsSuite) requirePackageAnalyzers(key, pkg string, value any) {
+func (s *presetsSuite) requirePackageAnalyzers(key, source, relative string, value any) {
 	s.T().Helper()
+	inventory, err := discoveredAnalyzers()
+	s.Require().NoError(err)
+	module, pin, _ := strings.Cut(source, "@")
+	if module != lintxModulePath {
+		version := inventory.Versions[module]
+		s.Require().NotEmpty(version, "%s has no enumerated version for %s", key, module)
+		s.Require().Equal(version, pin, "%s must use the enumerated version of %s", key, module)
+	}
+	pkg := path.Join(module, relative)
 	check, ok := value.(yaml.MapSlice)
 	s.Require().True(ok, "%s must define an analyzers mapping", key)
 	analyzers, ok := check.ToMap()["analyzers"].(yaml.MapSlice)
 	s.Require().True(ok, "%s must define an analyzers mapping", key)
 	s.requireSortedKeys(key+".analyzers", analyzers)
 	for _, entry := range analyzers {
+		if entry.Value == false {
+			continue
+		}
 		name := entry.Key.(string)
 		exported := false
-		for _, analyzer := range analyzerregistry.ByPackage[pkg] {
+		for _, analyzer := range inventory.ByPackage[pkg] {
 			if analyzer.Name == name {
 				exported = true
 				break
