@@ -1,0 +1,3 @@
+package requiresetup
+
+func Prod() {}

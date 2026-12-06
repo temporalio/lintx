@@ -1,0 +1,3 @@
+package missing
+
+func B() {}

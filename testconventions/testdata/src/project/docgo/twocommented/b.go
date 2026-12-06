@@ -1,0 +1,3 @@
+package twocommented
+
+func B() {}
