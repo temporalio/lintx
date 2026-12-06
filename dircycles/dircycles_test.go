@@ -3,30 +3,21 @@ package dircycles
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/txtar"
 )
 
-func TestCheckFindsSiblingCyclesFromSubdirectory(t *testing.T) {
-	t.Parallel()
+type dircyclesSuite struct {
+	parallelsuite.Suite[*dircyclesSuite]
+}
 
-	fixture, err := txtar.ParseFile("testdata/cycles.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	for _, file := range fixture.Files {
-		name := filepath.Join(root, filepath.FromSlash(file.Name))
-		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(name, file.Data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+func TestDirCycles(t *testing.T) {
+	parallelsuite.Run(t, &dircyclesSuite{})
+}
 
+func (s *dircyclesSuite) TestCheckFindsSiblingCyclesFromSubdirectory() {
 	want := []Finding{
 		{From: "hidden/a", To: "hidden/b", Importer: "hidden/a/worker", Imported: "hidden/b/_support/client"},
 		{From: "hidden/b", To: "hidden/a", Importer: "hidden/b/server", Imported: "hidden/a/_support/model"},
@@ -42,17 +33,20 @@ func TestCheckFindsSiblingCyclesFromSubdirectory(t *testing.T) {
 		{name: "default module file"},
 		{name: "alternate module file", flags: "-modfile=../../../alternate.mod"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *dircyclesSuite) {
+			fixture, err := txtar.ParseFile("testdata/cycles.txt")
+			s.NoError(err)
+			root := s.T().TempDir()
+			for _, file := range fixture.Files {
+				name := filepath.Join(root, filepath.FromSlash(file.Name))
+				s.NoError(os.MkdirAll(filepath.Dir(name), 0o755))
+				s.NoError(os.WriteFile(name, file.Data, 0o644))
+			}
 
 			env := append(os.Environ(), "GOWORK=off", "GOFLAGS="+test.flags)
 			got, err := check(filepath.Join(root, "internal", "a", "worker"), env)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(got, want) {
-				t.Fatalf("findings = %+v, want %+v", got, want)
-			}
+			s.NoError(err)
+			s.Equal(want, got)
 		})
 	}
 }

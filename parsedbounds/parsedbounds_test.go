@@ -4,11 +4,18 @@ import (
 	"testing"
 
 	"github.com/temporalio/lintx/parsedbounds"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
-func TestParsedSlices(t *testing.T) {
-	t.Parallel()
+type parsedboundsSuite struct {
+	parallelsuite.Suite[*parsedboundsSuite]
+}
 
-	analysistest.Run(t, analysistest.TestData(), parsedbounds.Analyzer, "parsed")
+func TestParsedBounds(t *testing.T) {
+	parallelsuite.Run(t, &parsedboundsSuite{})
+}
+
+func (s *parsedboundsSuite) TestParsedSlices() {
+	analysistest.Run(s.T(), analysistest.TestData(), parsedbounds.Analyzer, "parsed")
 }

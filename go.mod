@@ -1,10 +1,17 @@
 module github.com/temporalio/lintx
 
-go 1.27.3
-
-require golang.org/x/tools v0.50.0
+go 1.27.4
 
 require (
+	go.temporal.io/testx v0.0.0-20261206073458-c973d3f23eac
+	golang.org/x/tools v0.50.0
+)
+
+require (
+	github.com/davecgh/go-spew v1.1.1 // indirect
+	github.com/pmezard/go-difflib v1.0.0 // indirect
+	github.com/stretchr/testify v1.11.1 // indirect
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

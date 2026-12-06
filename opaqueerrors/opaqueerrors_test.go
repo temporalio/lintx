@@ -4,11 +4,18 @@ import (
 	"testing"
 
 	"github.com/temporalio/lintx/opaqueerrors"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
-func TestCancellationReplacement(t *testing.T) {
-	t.Parallel()
+type opaqueerrorsSuite struct {
+	parallelsuite.Suite[*opaqueerrorsSuite]
+}
 
-	analysistest.Run(t, analysistest.TestData(), opaqueerrors.Analyzer, "adapter")
+func TestOpaqueErrors(t *testing.T) {
+	parallelsuite.Run(t, &opaqueerrorsSuite{})
+}
+
+func (s *opaqueerrorsSuite) TestCancellationReplacement() {
+	analysistest.Run(s.T(), analysistest.TestData(), opaqueerrors.Analyzer, "adapter")
 }
