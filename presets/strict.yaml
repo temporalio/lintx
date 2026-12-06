@@ -2,4 +2,5 @@ name: lintx/strict
 
 # A placeholder for the strictest set of rules. It adds nothing to
 # lintx/standard yet.
-extends: [./standard.yaml]
+extends:
+  - ./standard.yaml

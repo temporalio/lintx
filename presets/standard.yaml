@@ -1,8 +1,11 @@
 name: lintx/standard
-extends: [./go.yaml]
+
+extends:
+  - ./go.yaml
 
 sources:
   lintx: github.com/temporalio/lintx
+  nilaway: go.uber.org/nilaway@v0.0.0-20260717164209-b48ebb193579
 
 # Each adapter runs only when applicable files are present.
 formatters:
@@ -17,6 +20,10 @@ linters:
           historical_offset: true
           skipped_duration_once: true
           time_domain_mixing: true
+      # NilAway reports many findings in an existing code base, so it is
+      # offered, not enabled. Opt in with true, ideally together with
+      # onelint's new-only setting.
+      nilaway/.: opt-in
   lintx/actionlint: true
   lintx/buf-lint: true
   lintx/hadolint: true

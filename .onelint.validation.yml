@@ -6,9 +6,6 @@ sources:
   lintx: ./
 
 extends:
-  - lintx/presets/go
-  - lintx/presets/nilaway
-  - lintx/presets/standard
   - lintx/presets/strict
 
 exclude:

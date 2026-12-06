@@ -29,7 +29,19 @@ extends:
 
 - `lintx/standard` is a good starting point for existing Go projects at Temporal.
 - `lintx/strict` adds more opinionated rules on top of `standard`.
-- 
+
+`standard` also offers NilAway, which stays off until you choose it. To enable
+it, name its module in your `.onelint.yaml`:
+
+```yaml
+linters:
+  golangci-lint:
+    checks:
+      go.uber.org/nilaway: true
+```
+
+On an existing codebase, pair it with onelint's `new-only` setting.
+
 Run `onelint config` to see the resolved configuration and the names of the
 presets that set each value. Run `onelint check` to lint your repository.
 

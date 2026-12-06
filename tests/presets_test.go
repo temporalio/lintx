@@ -112,8 +112,16 @@ func (s *presetsSuite) requirePackageAnalyzers(key, source, relative string, val
 		s.Require().Equal(version, pin, "%s must use the enumerated version of %s", key, module)
 	}
 	pkg := path.Join(module, relative)
-	check, ok := value.(yaml.MapSlice)
-	s.Require().True(ok, "%s must define an analyzers mapping", key)
+	check, mapping := value.(yaml.MapSlice)
+	if !mapping || check.ToMap()["analyzers"] == nil {
+		// The shorthand puts the value on the package key: true, false, opt-in,
+		// or an object of settings. It is for a package that exports one analyzer.
+		if text, isText := value.(string); isText {
+			s.Require().Equal("opt-in", text, "%s: the only string value is opt-in", key)
+		}
+		s.Require().Len(inventory.ByPackage[pkg], 1, "%s uses the single-analyzer shorthand, but %s does not export exactly one analyzer", key, pkg)
+		return
+	}
 	analyzers, ok := check.ToMap()["analyzers"].(yaml.MapSlice)
 	s.Require().True(ok, "%s must define an analyzers mapping", key)
 	s.requireSortedKeys(key+".analyzers", analyzers)
