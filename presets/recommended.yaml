@@ -1,3 +1,0 @@
-name: lintx/recommended
-
-extends: [./go.yaml, ./testx.yaml, ./workflow.yaml]
