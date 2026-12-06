@@ -1,0 +1,3 @@
+package mockclock
+
+func Prod() {}

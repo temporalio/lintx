@@ -1,0 +1,3 @@
+package aesgcm
+
+func Seal() {}

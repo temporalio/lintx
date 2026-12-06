@@ -1,0 +1,3 @@
+package age
+
+func Encrypt() {}
