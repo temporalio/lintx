@@ -1,0 +1,35 @@
+# Run onelint --config .onelint.validation.yaml config with a development build.
+# Release builds require their exact version in place of this placeholder.
+version: 0.0.0
+
+sources:
+  lintx: ./
+
+extends:
+  - lintx/presets/go
+  - lintx/presets/nilaway
+  - lintx/presets/standard
+  - lintx/presets/strict
+
+languages:
+  go:
+    modules:
+      cheney/testdata/modnames: false
+      cheney/testdata/modwrap: false
+      cheney/testdata/modwrapper: false
+      codereview/testdata/rapidstub: false
+      codereview/testdata/src: false
+      internal/ruletest/testdata/mod: false
+      johnson/testdata/stdlibmod: false
+      johnson/testdata/typesmod: false
+      tests: true
+
+formatters:
+  lintx/buf-format: true
+  lintx/shfmt: true
+
+linters:
+  lintx/actionlint: true
+  lintx/buf-lint: true
+  lintx/hadolint: true
+  lintx/shellcheck: true

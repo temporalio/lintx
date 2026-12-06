@@ -182,6 +182,10 @@ formatter, check, and analyzer keys sorted. Run
 `go -C tests test -run '^TestPresets$' .` to validate preset definitions and
 enabled analyzer names.
 
+Run `make validate` with a development build of onelint to check that every
+preset and adapter loads. The command prints the resolved source names and
+adapter phases. It does not build analyzers.
+
 ### Release
 
 Use a `v1.N.0` tag for a minor release. Run the Release workflow from the
