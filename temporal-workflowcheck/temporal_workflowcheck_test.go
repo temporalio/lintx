@@ -1,4 +1,4 @@
-package workflowcheck
+package temporalworkflowcheck
 
 import (
 	"os"
@@ -11,15 +11,15 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-type workflowcheckSuite struct {
-	parallelsuite.Suite[*workflowcheckSuite]
+type temporalWorkflowcheckSuite struct {
+	parallelsuite.Suite[*temporalWorkflowcheckSuite]
 }
 
 func TestWorkflowcheck(t *testing.T) {
-	parallelsuite.Run(t, &workflowcheckSuite{})
+	parallelsuite.Run(t, &temporalWorkflowcheckSuite{})
 }
 
-func (s *workflowcheckSuite) TestAnalyzerExport() {
+func (s *temporalWorkflowcheckSuite) TestAnalyzerExport() {
 	analyzers := Analyzers
 	s.Require().Len(analyzers, 1)
 	a := analyzers[0]
@@ -34,13 +34,13 @@ func (s *workflowcheckSuite) TestAnalyzerExport() {
 	}
 }
 
-func (s *workflowcheckSuite) TestFlagValues() {
+func (s *temporalWorkflowcheckSuite) TestFlagValues() {
 	a := newAnalyzer()
 	s.NoError(a.Flags.Set("decls", `{"time.Now":false}`))
 	s.NoError(a.Flags.Set("skip", `generated\.go$`))
 }
 
-func (s *workflowcheckSuite) TestWorkflowOptions() {
+func (s *temporalWorkflowcheckSuite) TestWorkflowOptions() {
 	a := newAnalyzer()
 	s.NoError(a.Flags.Set("decls", `{"time.Now":false,"flows.custom":true}`))
 	s.NoError(a.Flags.Set("skip", `["skip{1,2}\\.go$","other\\.go$"]`))
@@ -66,7 +66,7 @@ func (s *workflowcheckSuite) TestWorkflowOptions() {
 	s.NotContains(message, "\n")
 }
 
-func (s *workflowcheckSuite) TestEmptyPackage() {
+func (s *temporalWorkflowcheckSuite) TestEmptyPackage() {
 	_, err := newAnalyzer().Run(&analysis.Pass{})
 	s.NoError(err)
 }

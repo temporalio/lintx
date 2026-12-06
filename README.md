@@ -80,7 +80,7 @@ linters:
               layers:
                 - name: app
                   paths: ["app/**"]
-      lintx/workflowcheck:
+      lintx/temporal-workflowcheck:
         analyzers:
           workflowcheck:
             settings:

@@ -1,5 +1,5 @@
-// Package workflowcheck reports non-deterministic code in Temporal workflows.
-package workflowcheck
+// Package temporalworkflowcheck reports non-deterministic code in Temporal workflows.
+package temporalworkflowcheck
 
 import (
 	"encoding/json"

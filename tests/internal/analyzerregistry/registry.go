@@ -19,9 +19,9 @@ import (
 	"github.com/temporalio/lintx/ryer"
 	"github.com/temporalio/lintx/structure"
 	temporaltestx "github.com/temporalio/lintx/temporal-testx"
+	temporalworkflowcheck "github.com/temporalio/lintx/temporal-workflowcheck"
 	"github.com/temporalio/lintx/testconventions"
 	"github.com/temporalio/lintx/valsorda"
-	"github.com/temporalio/lintx/workflowcheck"
 	"go.uber.org/nilaway"
 	"golang.org/x/tools/go/analysis"
 )
@@ -49,6 +49,6 @@ var ByPackage = map[string][]*analysis.Analyzer{
 	ModulePath + "/temporal-testx":         temporaltestx.Analyzers,
 	ModulePath + "/testconventions":        testconventions.Analyzers,
 	ModulePath + "/valsorda":               valsorda.Analyzers,
-	ModulePath + "/workflowcheck":          workflowcheck.Analyzers,
+	ModulePath + "/temporal-workflowcheck": temporalworkflowcheck.Analyzers,
 	"go.uber.org/nilaway":                  {nilaway.Analyzer},
 }
