@@ -1,4 +1,4 @@
-# 🔬 lintx
+# ❖ lintx
 
 lintx provides Go analyzers that complement the standard lint suite. It also
 provides tool adapters for [onelint](https://github.com/temporalio/onelint).
