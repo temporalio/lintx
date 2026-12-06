@@ -163,8 +163,7 @@ Put analyzer tests in the package they exercise and fixture code under its
 with `// want` comments and check rule documentation and suppressions.
 
 Put test cases in methods on a suite from `go.temporal.io/testx/parallelsuite`.
-Call `parallelsuite.Run` from each top-level `Test` function. The guard in
-`testconvention_test.go` checks this convention and skips fixture directories.
+Call `parallelsuite.Run` from each top-level `Test` function.
 
 Register new analyzer packages in `internal/analyzerregistry/registry.go`.
 The root `analyzers_test.go` discovers packages that export analyzers and
