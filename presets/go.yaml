@@ -14,7 +14,17 @@ formatters:
 linters:
   golangci-lint:
     checks:
-      # List each linter so a golangci-lint upgrade cannot change the set.
+      # Only the linters listed here run; every other golangci-lint linter is
+      # off, so an upgrade cannot add linters to the set.
+      depguard:
+        settings:
+          rules:
+            # Use a separate rule so the repository's main rule is unaffected.
+            onelint:
+              list-mode: lax
+              deny:
+                - pkg: github.com/pborman/uuid
+                  desc: use github.com/google/uuid instead
       durationcheck: true
       errcheck: true
       exhaustive:
