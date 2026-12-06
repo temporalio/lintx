@@ -4,50 +4,51 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"go.temporal.io/testx/parallelsuite"
 )
 
-func TestPresets(t *testing.T) {
-	paths, err := filepath.Glob("presets/*.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(paths) == 0 {
-		t.Fatal("no preset YAML files found")
-	}
+type presetsSuite struct {
+	parallelsuite.Suite[*presetsSuite]
+}
 
+func TestPresets(t *testing.T) {
+	parallelsuite.Run(t, &presetsSuite{})
+}
+
+func (s *presetsSuite) TestDefinitions() {
+	paths, err := filepath.Glob("presets/*.yaml")
+	s.NoError(err)
+	s.NotEmpty(paths, "no preset YAML files found")
+
+	var mu sync.Mutex
 	names := make(map[string]string)
 	for _, path := range paths {
-		t.Run(filepath.Base(path), func(t *testing.T) {
+		s.Run(filepath.Base(path), func(s *presetsSuite) {
 			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
+			s.NoError(err)
 			var preset struct {
 				Name    string   `yaml:"name"`
 				Extends []string `yaml:"extends"`
 			}
-			if err := yaml.Unmarshal(data, &preset); err != nil {
-				t.Fatal(err)
-			}
+			s.NoError(yaml.Unmarshal(data, &preset))
 
-			if strings.TrimSpace(preset.Name) == "" {
-				t.Error("missing preset name")
-			} else if previous, ok := names[preset.Name]; ok {
-				t.Errorf("preset name %q also used by %s", preset.Name, previous)
-			} else {
+			s.NotEmpty(strings.TrimSpace(preset.Name), "missing preset name")
+			mu.Lock()
+			previous, exists := names[preset.Name]
+			if !exists {
 				names[preset.Name] = path
 			}
+			mu.Unlock()
+			s.False(exists, "preset name %q also used by %s", preset.Name, previous)
 
 			for _, target := range preset.Extends {
 				info, err := os.Stat(filepath.Join(filepath.Dir(path), target))
-				if err != nil {
-					t.Errorf("extends target %q: %v", target, err)
-				} else if !info.Mode().IsRegular() {
-					t.Errorf("extends target %q is not a regular file", target)
-				}
+				s.NoError(err, "extends target %q", target)
+				s.True(info.Mode().IsRegular(), "extends target %q is not a regular file", target)
 			}
 		})
 	}

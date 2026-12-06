@@ -4,11 +4,18 @@ import (
 	"testing"
 
 	"github.com/temporalio/lintx/specificerror"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
-func TestRejections(t *testing.T) {
-	t.Parallel()
+type specificerrorSuite struct {
+	parallelsuite.Suite[*specificerrorSuite]
+}
 
-	analysistest.Run(t, analysistest.TestData(), specificerror.Analyzer, "rejections")
+func TestSpecificError(t *testing.T) {
+	parallelsuite.Run(t, &specificerrorSuite{})
+}
+
+func (s *specificerrorSuite) TestRejections() {
+	analysistest.Run(s.T(), analysistest.TestData(), specificerror.Analyzer, "rejections")
 }

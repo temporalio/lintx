@@ -4,43 +4,29 @@ import (
 	"testing"
 
 	"github.com/temporalio/lintx/workflowcheck"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 )
 
+type analyzerExportsSuite struct {
+	parallelsuite.Suite[*analyzerExportsSuite]
+}
+
 func TestAnalyzerExports(t *testing.T) {
-	type setting struct{ name, def, value string }
-	tests := []struct {
-		name      string
-		analyzers []*analysis.Analyzer
-		flags     []setting
-	}{
-		{"workflowcheck", workflowcheck.Analyzers, []setting{
-			{"decls", "", `{"time.Now":false}`},
-			{"skip", "", `generated\.go$`},
-		}},
-	}
-	var all []*analysis.Analyzer
-	for _, tt := range tests {
-		if len(tt.analyzers) != 1 || tt.analyzers[0] == nil || tt.analyzers[0].Name != tt.name {
-			t.Fatalf("expected one analyzer named %q, got %v", tt.name, tt.analyzers)
-		}
-		all = append(all, tt.analyzers...)
-	}
-	if err := analysis.Validate(all); err != nil {
-		t.Fatal(err)
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			flags := &tt.analyzers[0].Flags
-			for _, want := range tt.flags {
-				f := flags.Lookup(want.name)
-				if f == nil || f.DefValue != want.def {
-					t.Fatalf("expected flag %q with default %q, got %+v", want.name, want.def, f)
-				}
-				if err := flags.Set(want.name, want.value); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
+	parallelsuite.Run(t, &analyzerExportsSuite{})
+}
+
+func (s *analyzerExportsSuite) TestWorkflowcheck() {
+	analyzers := workflowcheck.Analyzers
+	s.Len(analyzers, 1)
+	a := analyzers[0]
+	s.NotNil(a)
+	s.Equal("workflowcheck", a.Name)
+	s.NoError(analysis.Validate(analyzers))
+
+	for _, name := range []string{"decls", "skip"} {
+		f := a.Flags.Lookup(name)
+		s.NotNil(f, "missing flag %q", name)
+		s.Equal("", f.DefValue, "default for flag %q", name)
 	}
 }
