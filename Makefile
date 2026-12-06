@@ -8,4 +8,4 @@ test:
 
 validate:
 	@command -v "$(ONELINT)" >/dev/null || { echo "Cannot find $(ONELINT). Put a development build of onelint on PATH or set ONELINT to its path." >&2; exit 1; }
-	"$(ONELINT)" --config .onelint.validation.yaml config
+	"$(ONELINT)" --config .onelint.validation.yml config
