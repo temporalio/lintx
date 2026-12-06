@@ -27,13 +27,9 @@ extends:
   - lintx/presets/standard
 ```
 
-- `lintx/standard` is a good starting point for Go projects at Temporal: the
-  Go linters and formatters, a set of lintx rules, the tool adapters (each
-  runs only when its files exist), and the time-skipping checks for Temporal
-  code.
-- `lintx/strict` is reserved for the strictest set. It adds nothing to
-  `standard` yet.
-
+- `lintx/standard` is a good starting point for existing Go projects at Temporal.
+- `lintx/strict` adds more opinionated rules on top of `standard`.
+- 
 Run `onelint config` to see the resolved configuration and the names of the
 presets that set each value. Run `onelint check` to lint your repository.
 
