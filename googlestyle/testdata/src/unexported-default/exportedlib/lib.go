@@ -1,0 +1,3 @@
+package exportedlib
+
+func Exported() {}
