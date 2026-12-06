@@ -112,8 +112,7 @@ unused. If the other linter reports nothing on that line, name the lintx rule.
 ### Tool adapters
 
 Enable adapters directly under `formatters` or `linters`. Install the tools
-they run on `PATH`. lintx provides the `buf-format` and `shfmt` formatters
-and the `actionlint`, `buf-lint`, `hadolint`, and `shellcheck` linters.
+they run on `PATH`.
 
 ```yaml
 formatters:
