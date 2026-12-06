@@ -5,7 +5,6 @@ import (
 	"go/importer"
 	"go/token"
 	"go/types"
-	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -78,8 +77,8 @@ func printed(body *ast.BlockStmt) string {
 	return value
 }
 
-func TestGoroutineBody(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestGoroutineBody() {
+	t := s.T()
 	pkg := check(t, goroutines)
 	bodies := syntax.FunctionBodies(pkg.info, pkg.files)
 	var got []string

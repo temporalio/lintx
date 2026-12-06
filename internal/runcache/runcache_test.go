@@ -5,13 +5,23 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+
+	"go.temporal.io/testx/parallelsuite"
 	"time"
 
 	"github.com/temporalio/lintx/internal/runcache"
 )
 
-func TestPerRun(t *testing.T) {
-	t.Parallel()
+type runcacheSuite struct {
+	parallelsuite.Suite[*runcacheSuite]
+}
+
+func TestRuncache(t *testing.T) {
+	parallelsuite.Run(t, &runcacheSuite{})
+}
+
+func (s *runcacheSuite) TestPerRun() {
+	t := s.T()
 	made := 0
 	cache := runcache.New(func() *int { made++; value := made; return &value })
 	first, second := token.NewFileSet(), token.NewFileSet()
@@ -28,8 +38,8 @@ func TestPerRun(t *testing.T) {
 	runtime.KeepAlive(second)
 }
 
-func TestPerRunConcurrent(t *testing.T) {
-	t.Parallel()
+func (s *runcacheSuite) TestPerRunConcurrent() {
+	t := s.T()
 	var mu sync.Mutex
 	made := 0
 	cache := runcache.New(func() *int { mu.Lock(); defer mu.Unlock(); made++; return new(int) })
@@ -50,8 +60,8 @@ func TestPerRunConcurrent(t *testing.T) {
 	}
 }
 
-func TestPerRunForgets(t *testing.T) {
-	t.Parallel()
+func (s *runcacheSuite) TestPerRunForgets() {
+	t := s.T()
 	cache := runcache.New(func() *int { return new(int) })
 	cache.Get(token.NewFileSet())
 	deadline := time.Now().Add(10 * time.Second)

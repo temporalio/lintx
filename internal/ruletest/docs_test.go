@@ -3,12 +3,13 @@ package ruletest
 import (
 	"os"
 	"path/filepath"
-	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 )
 
-func TestCheckPackageDoc(t *testing.T) {
+func (s *ruletestSuite) TestCheckPackageDoc(parallelsuite.Sequential) {
+	t := s.T()
 	dir := t.TempDir()
 	t.Chdir(dir)
 	write := func(text string) {

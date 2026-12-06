@@ -82,8 +82,8 @@ func loadSample(t *testing.T, paths ...string) []*packages.Package {
 	return Load(t, Environment(os.Environ()), analysistest.TestData(), paths...)
 }
 
-func TestRun(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestRun() {
+	t := s.T()
 	run(t, loadSample(t, "sample"), reporting("test-funcs", "func %s"), "sample")
 }
 
@@ -102,8 +102,8 @@ func contains(errs []string, wanted ...string) []string {
 	return missing
 }
 
-func TestRunFailures(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestRunFailures() {
+	t := s.T()
 	pkgs := loadSample(t, "sample", "bad")
 	failing := reporting("test-failing", "func %s")
 	failing.Run = func(*analysis.Pass) (any, error) { return nil, errors.New("analyzer exploded") }
@@ -131,8 +131,8 @@ func TestRunFailures(t *testing.T) {
 		{name: "invalid analyzer", analyzer: &analysis.Analyzer{Name: "not valid"}, paths: []string{"sample"}, wantFatal: true, want: []string{"checker.Analyze"}},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *ruletestSuite) {
+			t := s.T()
 			got := record(func(r Reporter) { run(r, pkgs, test.analyzer, test.paths...) })
 			if got.fatal != test.wantFatal {
 				t.Errorf("fatal = %v, want %v; errors: %q", got.fatal, test.wantFatal, got.errors)
@@ -144,8 +144,8 @@ func TestRunFailures(t *testing.T) {
 	}
 }
 
-func TestLoadFailures(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestLoadFailures() {
+	t := s.T()
 	dir := analysistest.TestData()
 	broken := record(func(r Reporter) { Load(r, Environment(os.Environ()), dir, "broken") })
 	if broken.fatal || len(contains(broken.errors, "loading broken")) > 0 {

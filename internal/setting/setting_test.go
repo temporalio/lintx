@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/temporalio/lintx/internal/setting"
@@ -40,8 +41,16 @@ func newAnalyzer() *analysis.Analyzer {
 	return &analysis.Analyzer{Name: "rule", Doc: "rule"}
 }
 
-func TestDefaults(t *testing.T) {
-	t.Parallel()
+type settingSuite struct {
+	parallelsuite.Suite[*settingSuite]
+}
+
+func TestSetting(t *testing.T) {
+	parallelsuite.Run(t, &settingSuite{})
+}
+
+func (suite *settingSuite) TestDefaults() {
+	t := suite.T()
 	a := newAnalyzer()
 	s := setting.Plain(a, defaults())
 	got, err := s.Get()
@@ -63,8 +72,8 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
-func TestSetFlags(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestSetFlags() {
+	t := suite.T()
 	a := newAnalyzer()
 	s := setting.Plain(a, defaults())
 	for name, value := range map[string]string{
@@ -94,15 +103,14 @@ func TestSetFlags(t *testing.T) {
 	}
 }
 
-func TestInvalidJSON(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestInvalidJSON() {
 	for name, value := range map[string]string{
 		"unknown field": `[{"name": "a", "other": 1}]`,
 		"two values":    `[] []`,
 		"yaml list":     "[map[name:app]]",
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		suite.Run(name, func(suite *settingSuite) {
+			t := suite.T()
 			a := newAnalyzer()
 			s := setting.Plain(a, defaults())
 			if err := a.Flags.Set("layers", value); err != nil {
@@ -119,8 +127,8 @@ func TestInvalidJSON(t *testing.T) {
 	}
 }
 
-func TestSeveralBadFlags(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestSeveralBadFlags() {
+	t := suite.T()
 	type twoLists struct {
 		B []layer `json:"b"`
 		A []layer `json:"a"`
@@ -140,8 +148,8 @@ func TestSeveralBadFlags(t *testing.T) {
 	}
 }
 
-func TestBindOnly(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestBindOnly() {
+	t := suite.T()
 	a := newAnalyzer()
 	s := setting.BindOnly(a, defaults(), func(v settings) string { return v.Name + "/" + strings.Join(v.Names, ",") }, "name")
 	var names []string
@@ -163,8 +171,8 @@ func TestBindOnly(t *testing.T) {
 	setting.BindOnly(newAnalyzer(), defaults(), func(v settings) settings { return v }, "absent")
 }
 
-func TestRun(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestRun() {
+	t := suite.T()
 	a := newAnalyzer()
 	s := setting.Plain(a, defaults())
 	var seen string
@@ -180,8 +188,7 @@ func TestRun(t *testing.T) {
 	}
 }
 
-func TestBadDefaults(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestBadDefaults() {
 	for name, defaults := range map[string]any{
 		"not a struct": 1,
 		"comma in list": struct {
@@ -191,8 +198,8 @@ func TestBadDefaults(t *testing.T) {
 			F func() `json:"f"`
 		}{},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		suite.Run(name, func(suite *settingSuite) {
+			t := suite.T()
 			defer func() {
 				if recover() == nil {
 					t.Errorf("Plain() with defaults %v did not panic", defaults)
@@ -203,8 +210,8 @@ func TestBadDefaults(t *testing.T) {
 	}
 }
 
-func TestValidated(t *testing.T) {
-	t.Parallel()
+func (suite *settingSuite) TestValidated() {
+	t := suite.T()
 	check := func(v settings) error {
 		switch v.Name {
 		case "bad":

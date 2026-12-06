@@ -3,11 +3,20 @@ package rule_test
 import (
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
+
 	"github.com/temporalio/lintx/internal/rule"
 )
 
-func TestGlobMatch(t *testing.T) {
-	t.Parallel()
+type ruleSuite struct {
+	parallelsuite.Suite[*ruleSuite]
+}
+
+func TestRule(t *testing.T) {
+	parallelsuite.Run(t, &ruleSuite{})
+}
+
+func (s *ruleSuite) TestGlobMatch() {
 	tests := []struct {
 		glob string
 		name string
@@ -28,8 +37,8 @@ func TestGlobMatch(t *testing.T) {
 		{glob: "[", name: "[", want: false},
 	}
 	for _, test := range tests {
-		t.Run(test.glob+" "+test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.glob+" "+test.name, func(s *ruleSuite) {
+			t := s.T()
 			if got := rule.Glob(test.glob).Match(test.name); got != test.want {
 				t.Errorf("Glob(%q).Match(%q) = %v, want %v", test.glob, test.name, got, test.want)
 			}
@@ -37,8 +46,8 @@ func TestGlobMatch(t *testing.T) {
 	}
 }
 
-func TestMatchAny(t *testing.T) {
-	t.Parallel()
+func (s *ruleSuite) TestMatchAny() {
+	t := s.T()
 	globs := []rule.Glob{"a/*", "b/**"}
 	for name, want := range map[string]bool{"a/x": true, "b/x/y": true, "c/x": false} {
 		if got := rule.MatchAny(globs, name); got != want {
@@ -47,8 +56,8 @@ func TestMatchAny(t *testing.T) {
 	}
 }
 
-func TestGlobValidate(t *testing.T) {
-	t.Parallel()
+func (s *ruleSuite) TestGlobValidate() {
+	t := s.T()
 	for glob, valid := range map[string]bool{"a/**/b*": true, "**": true, "a/[b": false, "[": false} {
 		if err := rule.Glob(glob).Validate(); (err == nil) != valid {
 			t.Errorf("Glob(%q).Validate() = %v, want valid %v", glob, err, valid)

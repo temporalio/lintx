@@ -20,8 +20,8 @@ import (
 	"github.com/temporalio/lintx/repoconventions"
 )
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *repoconventionsSuite) TestAnalyzers() {
+	t := s.T()
 	const source = "Temporal convention"
 	rules := []rule.Info{
 		{ID: "integration-tag-tests-only", Source: source, Summary: "the integration build tag is used only on test files"},
@@ -35,8 +35,8 @@ func TestAnalyzers(t *testing.T) {
 	ruletest.CheckAnalyzers(t, rules, repoconventions.Analyzers, source)
 }
 
-func TestSourceRules(t *testing.T) {
-	t.Parallel()
+func (s *repoconventionsSuite) TestSourceRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, repoconventions.NewAnalyzers,
 		ruletest.Case{Rule: "signature-layout", Patterns: []string{"signature"}},
 		ruletest.Case{Rule: "time-domain-mixing", Patterns: []string{"timedomains"}},
@@ -101,8 +101,7 @@ func (c directoryCase) findings(t *testing.T) []string {
 	return slices.Compact(found)
 }
 
-func TestBuildTagRules(t *testing.T) {
-	t.Parallel()
+func (s *repoconventionsSuite) TestBuildTagRules() {
 	const integration = "only test files may use the integration build tag"
 	tests := []directoryCase{
 		{rule: "integration-tag-tests-only", packages: []string{"buildtags"}, want: []string{
@@ -130,8 +129,8 @@ func TestBuildTagRules(t *testing.T) {
 		}},
 	}
 	for _, test := range tests {
-		t.Run(test.rule+" "+test.settings, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.rule+" "+test.settings, func(s *repoconventionsSuite) {
+			t := s.T()
 			if diff := cmp.Diff(test.want, test.findings(t)); diff != "" {
 				t.Errorf("findings mismatch (-want +got):\n%s", diff)
 			}
@@ -139,8 +138,8 @@ func TestBuildTagRules(t *testing.T) {
 	}
 }
 
-func TestTimeRuleFlags(t *testing.T) {
-	t.Parallel()
+func (s *repoconventionsSuite) TestTimeRuleFlags() {
+	t := s.T()
 	want := map[string][]string{
 		"time_domain_mixing":       {"logicalTypes", "physicalTypes", "toLogical", "toPhysical"},
 		"shard_addtasks_converted": {"addTasks", "convertedTasks", "immediateCategories", "logicalTypes", "offsets", "physicalTypes", "tasksField", "toLogical", "toPhysical"},

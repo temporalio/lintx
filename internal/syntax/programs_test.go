@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -35,8 +34,8 @@ type Process struct{ Args []string }
 var Args []string
 `
 
-func TestCommandLine(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestCommandLine() {
+	t := s.T()
 	fset := token.NewFileSet()
 	osPackage, err := (&types.Config{}).Check("os", fset, []*ast.File{parse(t, fset, "os.go", fakeOS)}, nil)
 	if err != nil {
@@ -81,8 +80,8 @@ func uses(process os.Process, local []string) {
 	}
 }
 
-func TestStandardLibrary(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestStandardLibrary() {
+	t := s.T()
 	tests := []struct {
 		path string
 		want bool

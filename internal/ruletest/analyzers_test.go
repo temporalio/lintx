@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/temporalio/lintx/internal/rule"
@@ -28,24 +29,32 @@ func build() []*analysis.Analyzer {
 	return []*analysis.Analyzer{analyzer}
 }
 
-func TestRunCases(t *testing.T) {
-	t.Parallel()
+type ruletestSuite struct {
+	parallelsuite.Suite[*ruletestSuite]
+}
+
+func TestRuletest(t *testing.T) {
+	parallelsuite.Run(t, &ruletestSuite{})
+}
+
+func (s *ruletestSuite) TestRunCases() {
+	t := s.T()
 	RunCases(t, build,
 		Case{Rule: funcsRule, Patterns: []string{"sample"}},
 		Case{Rule: funcsRule, Settings: `{}`, Patterns: []string{"sample"}},
 	)
 }
 
-func TestRunCasesOnce(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestRunCasesOnce() {
+	t := s.T()
 	RunCasesOnce(t, build,
 		Case{Rule: funcsRule, Patterns: []string{"sample"}},
 		Case{Rule: funcsRule, Settings: `{"limit": 3}`, Patterns: []string{"sample"}},
 	)
 }
 
-func TestFlags(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestFlags() {
+	t := s.T()
 	analyzer := build()[0]
 	got, err := flagValues(analyzer, `{"limit": 3, "names": ["a", "b"], "pattern": "x,y", "pairs": {"a": "b"}}`)
 	if err != nil {
@@ -63,8 +72,8 @@ func TestFlags(t *testing.T) {
 	}
 }
 
-func TestAnalyzerFailures(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestAnalyzerFailures() {
+	t := s.T()
 	missing := record(func(r Reporter) { Analyzer(r, build, "", "test-absent") })
 	if !missing.fatal || len(contains(missing.errors, "no analyzer for test-absent")) > 0 {
 		t.Errorf("finding an absent rule: fatal %v, errors %q", missing.fatal, missing.errors)
@@ -89,8 +98,8 @@ func rules() ([]rule.Info, []*analysis.Analyzer) {
 	return infos, analyzers
 }
 
-func TestCheckAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestCheckAnalyzers() {
+	t := s.T()
 	infos, analyzers := rules()
 	CheckAnalyzers(t, infos, analyzers, "Test Author")
 	wrong := record(func(r Reporter) { CheckAnalyzers(r, infos, analyzers, "Other Author") })

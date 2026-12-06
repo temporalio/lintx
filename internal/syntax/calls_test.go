@@ -5,11 +5,20 @@ import (
 	"go/parser"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
+
 	"github.com/temporalio/lintx/internal/syntax"
 )
 
-func TestCalleeName(t *testing.T) {
-	t.Parallel()
+type syntaxSuite struct {
+	parallelsuite.Suite[*syntaxSuite]
+}
+
+func TestSyntax(t *testing.T) {
+	parallelsuite.Run(t, &syntaxSuite{})
+}
+
+func (s *syntaxSuite) TestCalleeName() {
 	tests := map[string]string{
 		"f()":           "f",
 		"x.m()":         "m",
@@ -20,8 +29,8 @@ func TestCalleeName(t *testing.T) {
 		"(x.Method)(1)": "Method",
 	}
 	for source, want := range tests {
-		t.Run(source, func(t *testing.T) {
-			t.Parallel()
+		s.Run(source, func(s *syntaxSuite) {
+			t := s.T()
 			expression, err := parser.ParseExpr(source)
 			if err != nil {
 				t.Fatalf("parsing %s: %v", source, err)

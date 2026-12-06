@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
-	"testing"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
@@ -50,8 +49,8 @@ func rules() []rule.Info {
 // its own, over the testdata packages under the directory named after the
 // rule. One load covers them all: a router analyzer runs, for each package,
 // the rule its directory names.
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestAnalyzers() {
+	t := s.T()
 	byName := map[string]*analysis.Analyzer{}
 	var facts []analysis.Fact
 	for _, a := range googlestyle.NewAnalyzers() {
@@ -83,16 +82,16 @@ func TestAnalyzers(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), router, patterns...)
 }
 
-func TestGenericName(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestGenericName() {
+	t := s.T()
 	ruletest.RunCases(t, googlestyle.NewAnalyzers,
 		ruletest.Case{Rule: genericID, Settings: `{"exemptPaths": ["generic/models"]}`, Patterns: []string{"generic/types", "generic/models", "generic/okay"}},
 		ruletest.Case{Rule: genericID, Settings: `{"names": ["models"]}`, Patterns: []string{"generic/okay", "package-name-form/fine"}},
 	)
 }
 
-func TestFlags(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestFlags() {
+	t := s.T()
 	analyzer := googlestyle.NewAnalyzers()[0]
 	want := map[string]string{
 		"names":       "util,utils,common,helper,helpers,misc,base,types,interfaces,models",
@@ -108,8 +107,8 @@ func TestFlags(t *testing.T) {
 // TestMalformedExemptPath checks that a malformed exempt path glob fails
 // the analyzer with an error naming the flag, rather than exempting nothing,
 // and that a well-formed one does not.
-func TestMalformedExemptPath(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestMalformedExemptPath() {
+	t := s.T()
 	for value, want := range map[string]string{
 		"generic/[models": `flag generic_package_name.exemptPaths: glob "generic/[models": segment "[models" is malformed`,
 		"generic/models":  "",
@@ -135,7 +134,7 @@ func TestMalformedExemptPath(t *testing.T) {
 	}
 }
 
-func TestAnalyzerDocs(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestAnalyzerDocs() {
+	t := s.T()
 	ruletest.CheckAnalyzers(t, rules(), googlestyle.Analyzers, "")
 }

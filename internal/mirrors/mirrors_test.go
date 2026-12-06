@@ -58,8 +58,8 @@ func spans(directives []suppression) []span {
 	return got
 }
 
-func TestBorrowedNolint(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedNolint() {
+	t := s.T()
 	got := borrowedIn(t, `package p
 
 func f() {
@@ -89,8 +89,8 @@ func g(int) {}
 	}
 }
 
-func TestBorrowedNolintExtendsOnlyToANodeInTheSameColumn(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedNolintExtendsOnlyToANodeInTheSameColumn() {
+	t := s.T()
 	got := borrowedIn(t, `package p
 
 func f() {
@@ -117,8 +117,8 @@ func g(int) int { return 0 }
 	}
 }
 
-func TestBorrowedNolintDocCommentCoversTheDeclaration(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedNolintDocCommentCoversTheDeclaration() {
+	t := s.T()
 	got := borrowedIn(t, `package p
 
 // F does nothing.
@@ -134,8 +134,8 @@ func F() {
 	}
 }
 
-func TestBorrowedRevive(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedRevive() {
+	t := s.T()
 	got := borrowedIn(t, `package p
 
 //revive:disable-next-line:unchecked-type-assertion
@@ -170,16 +170,16 @@ var g = 7
 	}
 }
 
-func TestBorrowedNone(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedNone() {
+	t := s.T()
 	got := borrowedIn(t, "package p\n\n// An ordinary comment.\nvar a = 1\n")
 	if len(got) != 0 {
 		t.Errorf("BorrowedDirectives() = %+v, want none", got)
 	}
 }
 
-func TestBorrowedDirectivesCover(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedDirectivesCover() {
+	t := s.T()
 	directive := borrowedIn(t, "package p\n\n//nolint:protogetter\nvar a = 1\n")[0]
 	finding := func(line int, rule string) flagged {
 		return flagged{RuleID: rule, Pos: location{File: "f.go", Line: line}}
@@ -196,8 +196,8 @@ func TestBorrowedDirectivesCover(t *testing.T) {
 		{name: "other rule", finding: finding(4, "own")},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *mirrorsSuite) {
+			t := s.T()
 			if got := directive.covers(test.finding); got != test.want {
 				t.Errorf("Covers(%v) = %v, want %v", test.finding, got, test.want)
 			}
@@ -228,8 +228,8 @@ func FuzzBorrowedDirectives(f *testing.F) {
 	})
 }
 
-func TestDirectiveCovers(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestDirectiveCovers() {
+	t := s.T()
 	lines := suppression{Pos: location{File: "a.go", Line: 10}, EndLine: 11, Rules: []string{"x", "y"}}
 	finding := func(path string, lineNumber int, rule string) flagged {
 		return flagged{RuleID: rule, Pos: location{File: path, Line: lineNumber}}
@@ -248,8 +248,8 @@ func TestDirectiveCovers(t *testing.T) {
 		{name: "other file", directive: lines, finding: finding("b.go", 10, "x")},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *mirrorsSuite) {
+			t := s.T()
 			if got := test.directive.covers(test.finding); got != test.want {
 				t.Errorf("Covers(%v) = %v, want %v", test.finding, got, test.want)
 			}
@@ -267,8 +267,8 @@ func TestDirectiveCovers(t *testing.T) {
 // linters covers exactly the rules mirroring one of them. It tries every
 // non-empty set of the linters the catalog mirrors and one it does not, in
 // both orders.
-func TestBorrowedNolintProperties(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestBorrowedNolintProperties() {
+	t := s.T()
 	catalog := borrowedCatalog()
 	linters := []string{"staticcheck", "stylecheck", rule.Revive, "protogetter", "gocritic"}
 	for set := 1; set < 1<<len(linters); set++ {

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
@@ -31,19 +32,27 @@ func calls() *analysis.Analyzer {
 	}
 }
 
-func TestHonour(t *testing.T) {
-	t.Parallel()
+type mirrorsSuite struct {
+	parallelsuite.Suite[*mirrorsSuite]
+}
+
+func TestMirrors(t *testing.T) {
+	parallelsuite.Run(t, &mirrorsSuite{})
+}
+
+func (s *mirrorsSuite) TestHonour() {
+	t := s.T()
 	entry := rule.Info{ID: "calls"}.Mirroring(rule.Check(rule.Revive, "defer"), rule.Check("gocritic", "deferInLoop"))
 	analysistest.Run(t, analysistest.TestData(), honour(calls(), entry), "honour")
 }
 
-func TestHonourWithoutMirrors(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestHonourWithoutMirrors() {
+	t := s.T()
 	analysistest.Run(t, analysistest.TestData(), honour(calls(), rule.Info{ID: "calls"}), "unmirrored")
 }
 
-func TestHonourAll(t *testing.T) {
-	t.Parallel()
+func (s *mirrorsSuite) TestHonourAll() {
+	t := s.T()
 	rules := []rule.Info{
 		rule.Info{ID: "calls"}.Mirroring(rule.Check(rule.Revive, "defer"), rule.Check("gocritic", "deferInLoop")),
 		{ID: "other"},

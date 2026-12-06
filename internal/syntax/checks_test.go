@@ -2,15 +2,14 @@ package syntax_test
 
 import (
 	"go/ast"
-	"testing"
 
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/syntax"
 	"golang.org/x/tools/go/analysis"
 )
 
-func TestReporting(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestReporting() {
+	t := s.T()
 	var checked []string
 	run := syntax.Reporting(func(pass string) { checked = append(checked, pass) })
 	result, err := run("first")
@@ -22,16 +21,16 @@ func TestReporting(t *testing.T) {
 	}
 }
 
-func TestAnalyzerDoc(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestAnalyzerDoc() {
+	t := s.T()
 	got := syntax.AnalyzerDoc(rule.Info{Summary: "no init functions", Source: "Peter Bourgon"}, "Flags every init.")
 	if want := "no init functions\n\nFlags every init.\n\nSource: Peter Bourgon."; got != want {
 		t.Errorf("AnalyzerDoc() = %q, want %q", got, want)
 	}
 }
 
-func TestCite(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestCite() {
+	t := s.T()
 	catalog := []rule.Info{
 		{ID: "no-init", Source: "Peter Bourgon"},
 		{ID: "flags-in-main", Source: "Google Go Style Guide"},
@@ -50,8 +49,8 @@ func TestCite(t *testing.T) {
 	}
 }
 
-func TestWithFiles(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestWithFiles() {
+	t := s.T()
 	ran := 0
 	analyzers := syntax.WithFiles([]*analysis.Analyzer{{
 		Name: "counting",
@@ -65,8 +64,8 @@ func TestWithFiles(t *testing.T) {
 	}
 }
 
-func TestModulePath(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestModulePath() {
+	t := s.T()
 	if got := syntax.ModulePath(&analysis.Pass{}); got != "" {
 		t.Errorf("ModulePath(no module) = %q, want empty", got)
 	}

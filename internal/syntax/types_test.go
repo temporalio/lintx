@@ -41,8 +41,8 @@ func (c checked) lookup(name string) types.Type {
 	return c.pkg.Scope().Lookup(name).Type()
 }
 
-func TestNamedOf(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestNamedOf() {
+	t := s.T()
 	pkg := check(t, declarations)
 	value := pkg.lookup("Value")
 	tests := []struct {
@@ -57,8 +57,8 @@ func TestNamedOf(t *testing.T) {
 		{name: "basic", typ: types.Typ[types.Int], want: ""},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *syntaxSuite) {
+			t := s.T()
 			got := ""
 			if named := syntax.NamedOf(test.typ); named != nil {
 				got = named.Obj().Name()
@@ -70,8 +70,8 @@ func TestNamedOf(t *testing.T) {
 	}
 }
 
-func TestImports(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestImports() {
+	t := s.T()
 	pkg := types.NewPackage("example.com/p", "p")
 	pkg.SetImports([]*types.Package{types.NewPackage("net/http", "http"), types.NewPackage("fmt", "fmt")})
 	for path, want := range map[string]bool{"fmt": true, "net/http": true, "net": false} {
@@ -101,8 +101,8 @@ func checkVerdicts(t *testing.T, verdicts []verdict) {
 	}
 }
 
-func TestQualifiedObjects(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestQualifiedObjects() {
+	t := s.T()
 	pkg := check(t, declarations)
 	scope := pkg.pkg.Scope()
 	method, _, _ := types.LookupFieldOrMethod(pkg.lookup("Value"), true, pkg.pkg, "F")
@@ -119,8 +119,8 @@ func TestQualifiedObjects(t *testing.T) {
 	})
 }
 
-func TestQualifiedTypes(t *testing.T) {
-	t.Parallel()
+func (s *syntaxSuite) TestQualifiedTypes() {
+	t := s.T()
 	pkg := check(t, declarations)
 	value := syntax.Qualified{Package: "example.com/p", Name: "Value"}
 	pointer := types.NewPointer(pkg.lookup("Value"))

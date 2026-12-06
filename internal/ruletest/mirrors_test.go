@@ -1,15 +1,13 @@
 package ruletest
 
 import (
-	"testing"
-
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/temporalio/lintx/internal/rule"
 )
 
-func TestCheckMirrorsTable(t *testing.T) {
-	t.Parallel()
+func (s *ruletestSuite) TestCheckMirrorsTable() {
+	t := s.T()
 	build := func() []*analysis.Analyzer { return nil }
 	rules := []rule.Info{
 		{ID: "a"},

@@ -1,13 +1,11 @@
 package googlestyle_test
 
 import (
-	"testing"
-
 	"github.com/temporalio/lintx/googlestyle"
 	"github.com/temporalio/lintx/internal/ruletest"
 )
 
-func TestMirrors(t *testing.T) {
-	t.Parallel()
+func (s *googlestyleSuite) TestMirrors() {
+	t := s.T()
 	ruletest.CheckMirrors(t, googlestyle.NewAnalyzers, googlestyle.RuleInfos())
 }

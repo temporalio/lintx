@@ -18,8 +18,8 @@ import (
 	"github.com/temporalio/lintx/ryer"
 )
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *ryerSuite) TestAnalyzers() {
+	t := s.T()
 	ruletest.RunCases(t, ryer.NewAnalyzers,
 		ruletest.Case{Rule: "main-calls-run", Patterns: []string{
 			"mainrun/ok", "mainrun/status", "mainrun/bad", "mainrun/norun", "mainrun/lib", "mainrun/nomain",
@@ -43,8 +43,8 @@ func TestAnalyzers(t *testing.T) {
 // TestTestThroughRun analyzes the package variants golangci-lint analyzes:
 // a package with test files in its own package is analyzed with them, in
 // place of the package alone, which analysistest would analyze as well.
-func TestTestThroughRun(t *testing.T) {
-	t.Parallel()
+func (s *ryerSuite) TestTestThroughRun() {
+	t := s.T()
 	loaded := ruletest.Load(t, ruletest.Environment(os.Environ()), analysistest.TestData(),
 		"testrun/tested", "testrun/untested", "testrun/notests", "testrun/external", "testrun/tagged",
 		"testrun/taggedother", "testrun/mixed", "testrun/norun", "testrun/lib")
@@ -128,16 +128,16 @@ func wants(t *testing.T, pkgs []*packages.Package) map[string][]*regexp.Regexp {
 	return found
 }
 
-func TestSettings(t *testing.T) {
-	t.Parallel()
+func (s *ryerSuite) TestSettings() {
+	t := s.T()
 	ruletest.RunCases(t, ryer.NewAnalyzers,
 		ruletest.Case{Rule: "main-calls-run", Settings: `{"function": "start"}`, Patterns: []string{"mainrun/custom"}},
 		ruletest.Case{Rule: "routes-file", Settings: `{"file": "routing.go"}`, Patterns: []string{"routes/custom"}},
 	)
 }
 
-func TestSharedFunctionFlag(t *testing.T) {
-	t.Parallel()
+func (s *ryerSuite) TestSharedFunctionFlag() {
+	t := s.T()
 	for _, ruleID := range []string{"main-calls-run", "signal-notify-context", "test-through-run"} {
 		analyzer := ruletest.Analyzer(t, ryer.NewAnalyzers, "", ruleID)
 		if f := analyzer.Flags.Lookup("function"); f == nil || f.DefValue != "run" {
@@ -146,8 +146,8 @@ func TestSharedFunctionFlag(t *testing.T) {
 	}
 }
 
-func TestAnalyzersDocumented(t *testing.T) {
-	t.Parallel()
+func (s *ryerSuite) TestAnalyzersDocumented() {
+	t := s.T()
 	service, sight := `Mat Ryer, "How I write HTTP services in Go after 13 years"`, `Mat Ryer, "Code: Align the happy path to the left edge"`
 	rules := []rule.Info{
 		{ID: "main-calls-run", Source: service, Summary: "main only calls run(ctx, args, getenv, stdin, stdout, stderr) and exits non-zero on error"},

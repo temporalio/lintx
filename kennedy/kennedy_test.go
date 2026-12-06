@@ -11,8 +11,8 @@ import (
 	"github.com/temporalio/lintx/kennedy"
 )
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *kennedySuite) TestAnalyzers() {
+	t := s.T()
 	ruletest.RunCases(t, kennedy.NewAnalyzers,
 		ruletest.Case{Rule: "consistent-semantics", Patterns: []string{"semantics"}},
 		ruletest.Case{Rule: "layer-direction", Patterns: []string{
@@ -35,8 +35,7 @@ func TestAnalyzers(t *testing.T) {
 	)
 }
 
-func TestRejectedSettings(t *testing.T) {
-	t.Parallel()
+func (s *kennedySuite) TestRejectedSettings() {
 	tests := []struct {
 		rule, settings, want string
 	}{
@@ -47,8 +46,8 @@ func TestRejectedSettings(t *testing.T) {
 		{"foundation-no-logging", `{"foundation": "base"}`, "flag foundation_no_logging.foundation: names no layer"},
 	}
 	for _, test := range tests {
-		t.Run(test.rule+" "+test.settings, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.rule+" "+test.settings, func(s *kennedySuite) {
+			t := s.T()
 			analyzer := ruletest.Analyzer(t, kennedy.NewAnalyzers, test.settings, test.rule)
 			results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "unlayered")
 			if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), test.want) {
@@ -58,15 +57,14 @@ func TestRejectedSettings(t *testing.T) {
 	}
 }
 
-func TestBadFlags(t *testing.T) {
-	t.Parallel()
+func (s *kennedySuite) TestBadFlags() {
 	for _, ruleID := range []string{
 		"layer-direction",
 		"no-same-layer-imports",
 		"foundation-no-logging",
 	} {
-		t.Run(ruleID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(ruleID, func(s *kennedySuite) {
+			t := s.T()
 			analyzer := ruletest.Analyzer(t, kennedy.NewAnalyzers, `{"layers":[{"name":"svc","unknown":1}]}`, ruleID)
 			results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "unlayered")
 			want := "flag " + rule.AnalyzerName(ruleID) + ".layers"
@@ -83,8 +81,8 @@ type ignoreErrors struct{ *testing.T }
 
 func (*ignoreErrors) Errorf(string, ...any) {}
 
-func TestAnalyzerDocs(t *testing.T) {
-	t.Parallel()
+func (s *kennedySuite) TestAnalyzerDocs() {
+	t := s.T()
 	const source = "Bill Kennedy, Ardan Labs (Ultimate Go, Service)"
 	rules := []rule.Info{
 		{ID: "consistent-semantics", Source: source, Summary: "each type uses value semantics or pointer semantics, never both"},

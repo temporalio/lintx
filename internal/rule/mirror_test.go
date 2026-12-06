@@ -1,13 +1,11 @@
 package rule_test
 
 import (
-	"testing"
-
 	"github.com/temporalio/lintx/internal/rule"
 )
 
-func TestMirroringDoesNotShareMirrors(t *testing.T) {
-	t.Parallel()
+func (s *ruleSuite) TestMirroringDoesNotShareMirrors() {
+	t := s.T()
 	base := rule.Info{ID: "r", Mirrors: make([]rule.Mirror, 1, 4)}
 	a := base.Mirroring(rule.Mirror{Linter: "a"})
 	b := base.Mirroring(rule.Mirror{Linter: "b"})
@@ -16,8 +14,8 @@ func TestMirroringDoesNotShareMirrors(t *testing.T) {
 	}
 }
 
-func TestMirrorConstructors(t *testing.T) {
-	t.Parallel()
+func (s *ruleSuite) TestMirrorConstructors() {
+	t := s.T()
 	if got, want := rule.Whole("godox"), (rule.Mirror{Linter: "godox"}); got != want {
 		t.Errorf("Whole() = %v, want %v", got, want)
 	}
