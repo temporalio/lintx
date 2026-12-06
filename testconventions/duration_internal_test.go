@@ -3,11 +3,21 @@ package testconventions
 import (
 	"strings"
 	"testing"
+
+	"go.temporal.io/testx/parallelsuite"
 	"time"
 )
 
-func TestDurationText(t *testing.T) {
-	t.Parallel()
+type testconventionsSuite struct {
+	parallelsuite.Suite[*testconventionsSuite]
+}
+
+func TestTestconventions(t *testing.T) {
+	parallelsuite.Run(t, &testconventionsSuite{})
+}
+
+func (s *testconventionsSuite) TestDurationText() {
+	t := s.T()
 	tests := []struct {
 		data    string
 		want    duration
@@ -19,8 +29,8 @@ func TestDurationText(t *testing.T) {
 		{data: `soon`, wantErr: `parsing duration "soon"`},
 	}
 	for _, test := range tests {
-		t.Run(test.data, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.data, func(s *testconventionsSuite) {
+			t := s.T()
 			var got duration
 			err := got.UnmarshalText([]byte(test.data))
 			gotErr := ""

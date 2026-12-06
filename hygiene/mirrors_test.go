@@ -1,13 +1,11 @@
 package hygiene_test
 
 import (
-	"testing"
-
 	"github.com/temporalio/lintx/hygiene"
 	"github.com/temporalio/lintx/internal/ruletest"
 )
 
-func TestMirrors(t *testing.T) {
-	t.Parallel()
+func (s *hygieneSuite) TestMirrors() {
+	t := s.T()
 	ruletest.CheckMirrors(t, hygiene.NewAnalyzers, hygiene.RuleInfos())
 }

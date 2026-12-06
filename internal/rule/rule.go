@@ -25,6 +25,10 @@ type Info struct {
 // //revive:disable and //revive:enable.
 const Revive = "revive"
 
+// Staticcheck is staticcheck's name in golangci-lint. Its own directives
+// are //lint:ignore and //lint:file-ignore.
+const Staticcheck = "staticcheck"
+
 // Mirror names a check of another linter that a rule reimplements. The
 // suppression comments written for that check suppress the rule too, so a
 // codebase's existing, deliberate suppressions keep meaning what they mean.

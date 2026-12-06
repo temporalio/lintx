@@ -157,7 +157,7 @@ func RunCasesOnce(t *testing.T, build Build, cases ...Case) {
 	for _, test := range cases {
 		t.Run(test.Rule, func(t *testing.T) {
 			t.Parallel()
-			run(t, loaded, Analyzer(t, build, test.Settings, test.Rule), test.Patterns...)
+			Run(t, loaded, Analyzer(t, build, test.Settings, test.Rule), test.Patterns...)
 		})
 	}
 }

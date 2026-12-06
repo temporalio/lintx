@@ -67,7 +67,7 @@ func errorHandlingRules() []entry {
 			info:   info(idWrapErrors, "wrap errors with context when returning them up a layer").Mirroring(rule.Whole("wrapcheck")),
 			detail: wrapErrorsDetail(),
 			configure: func(analyzer *analysis.Analyzer) {
-				wrap := setting.Plain(analyzer, wrapSettings{IgnoreSigs: defaultIgnoreSigs()}, nil)
+				wrap := setting.PlainFlags(analyzer, wrapSettings{IgnoreSigs: defaultIgnoreSigs()}, nil)
 				analyzer.Run = setting.Run(wrap, func(pass *analysis.Pass, wrap wrapSettings) {
 					checkWrapErrors(pass, slices.Concat(wrap.IgnoreSigs, wrap.ExtraIgnoreSigs))
 				})

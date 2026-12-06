@@ -155,7 +155,7 @@ func newComplexity() *analysis.Analyzer {
 		Name: rule.AnalyzerName(complexityID),
 		Doc:  syntax.Cite(complexityDoc, catalog(), complexityID),
 	}
-	settings := setting.Plain(analyzer, complexitySettings{Budget: defaultBudget}, nil)
+	settings := setting.PlainFlags(analyzer, complexitySettings{Budget: defaultBudget}, nil)
 	analyzer.Run = func(pass *analysis.Pass) (any, error) {
 		limits, err := settings.Get()
 		if err != nil {

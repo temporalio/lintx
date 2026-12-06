@@ -10,11 +10,20 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 )
 
-func TestSplitWords(t *testing.T) {
-	t.Parallel()
+type cheneySuite struct {
+	parallelsuite.Suite[*cheneySuite]
+}
+
+func TestCheney(t *testing.T) {
+	parallelsuite.Run(t, &cheneySuite{})
+}
+
+func (s *cheneySuite) TestSplitWords() {
+	t := s.T()
 	tests := map[string][]string{
 		"":                 nil,
 		"x":                {"x"},
@@ -34,8 +43,7 @@ func TestSplitWords(t *testing.T) {
 	}
 }
 
-func TestTestedElsewhere(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestTestedElsewhere() {
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -47,8 +55,8 @@ func TestTestedElsewhere(t *testing.T) {
 		{name: "unparsable test", files: map[string]string{"a_test.go": "not go"}, want: false},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.name, func(s *cheneySuite) {
+			t := s.T()
 			dir := filepath.Join(t.TempDir(), "missing")
 			if test.files != nil {
 				dir = filepath.Dir(dir)

@@ -84,7 +84,7 @@ func rules() []entry {
 				"An interface with an unexported method is not flagged as declared next to its implementation: only its own package can implement it, "+
 				"so no consumer could declare it (the option type of the functional options pattern is one).", defaultMaxMethods),
 			configure: func(analyzer *analysis.Analyzer) {
-				settings := setting.Plain(analyzer, interfaceSettings{MaxMethods: defaultMaxMethods}, nil)
+				settings := setting.PlainFlags(analyzer, interfaceSettings{MaxMethods: defaultMaxMethods}, nil)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, interfaces interfaceSettings) {
 					checkInterfaces(pass, interfaces.MaxMethods)
 				})

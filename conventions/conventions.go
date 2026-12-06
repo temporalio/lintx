@@ -104,7 +104,7 @@ func (r goRule) analyzer() *analysis.Analyzer {
 	}
 	id := r.info.ID
 	defaults := reflect.ValueOf(r.options).Elem().Interface()
-	settings := setting.BindOnly(analyzer, defaults, func(value any) (func(*analysis.Pass), error) {
+	settings := setting.BindChecked(analyzer, defaults, func(value any) (func(*analysis.Pass), error) {
 		entry := ruleByID(id)
 		reflect.ValueOf(entry.options).Elem().Set(reflect.ValueOf(value))
 		if entry.validate != nil {

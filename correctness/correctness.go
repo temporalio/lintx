@@ -47,9 +47,11 @@ func (s spec) configuring(configure func(analyzer *analysis.Analyzer)) spec {
 }
 
 func (s spec) analyzer() *analysis.Analyzer {
+	info := s.info
+	info.Summary += "."
 	analyzer := &analysis.Analyzer{
-		Name: rule.AnalyzerName(s.info.ID),
-		Doc:  s.info.Summary + ".\n\n" + s.detail + "\n\n" + syntax.Citation(s.info.Source),
+		Name: rule.AnalyzerName(info.ID),
+		Doc:  syntax.AnalyzerDoc(info, s.detail),
 	}
 	if s.configure != nil {
 		s.configure(analyzer)

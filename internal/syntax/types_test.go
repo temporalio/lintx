@@ -2,7 +2,6 @@ package syntax_test
 
 import (
 	"go/types"
-	"testing"
 
 	"github.com/temporalio/lintx/internal/syntax"
 )
@@ -89,14 +88,11 @@ type verdict struct {
 }
 
 // checkVerdicts runs each verdict in a parallel subtest.
-func checkVerdicts(t *testing.T, verdicts []verdict) {
-	t.Helper()
+func (s *syntaxSuite) checkVerdicts(verdicts []verdict) {
+	s.T().Helper()
 	for _, test := range verdicts {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			if test.got != test.want {
-				t.Errorf("%s = %v, want %v", test.name, test.got, test.want)
-			}
+		s.Run(test.name, func(s *syntaxSuite) {
+			s.Equal(test.want, test.got)
 		})
 	}
 }
@@ -107,7 +103,7 @@ func (s *syntaxSuite) TestQualifiedObjects() {
 	scope := pkg.pkg.Scope()
 	method, _, _ := types.LookupFieldOrMethod(pkg.lookup("Value"), true, pkg.pkg, "F")
 	function := syntax.Qualified{Package: "example.com/p", Name: "F"}
-	checkVerdicts(t, []verdict{
+	s.checkVerdicts([]verdict{
 		{name: "Is the function", got: function.Is(scope.Lookup("F")), want: true},
 		{name: "Is the method", got: function.Is(method), want: true},
 		{name: "Is another name", got: function.Is(scope.Lookup("Value"))},
@@ -124,7 +120,7 @@ func (s *syntaxSuite) TestQualifiedTypes() {
 	pkg := check(t, declarations)
 	value := syntax.Qualified{Package: "example.com/p", Name: "Value"}
 	pointer := types.NewPointer(pkg.lookup("Value"))
-	checkVerdicts(t, []verdict{
+	s.checkVerdicts([]verdict{
 		{name: "Named", got: value.Named(pkg.lookup("Value")), want: true},
 		{name: "Named alias", got: value.Named(pkg.lookup("Alias")), want: true},
 		{name: "Named pointer", got: value.Named(pointer)},

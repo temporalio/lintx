@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/temporalio/lintx/hygiene"
@@ -11,8 +12,16 @@ import (
 	"github.com/temporalio/lintx/internal/ruletest"
 )
 
-func TestRules(t *testing.T) {
-	t.Parallel()
+type hygieneSuite struct {
+	parallelsuite.Suite[*hygieneSuite]
+}
+
+func TestHygiene(t *testing.T) {
+	parallelsuite.Run(t, &hygieneSuite{})
+}
+
+func (s *hygieneSuite) TestRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, hygiene.NewAnalyzers,
 		ruletest.Case{Rule: "no-goto", Patterns: []string{"gotos"}},
 		ruletest.Case{Rule: "marker-comments", Patterns: []string{"markers"}},
@@ -36,11 +45,10 @@ type ignoreErrors struct{ *testing.T }
 
 func (*ignoreErrors) Errorf(string, ...any) {}
 
-func TestBadFlags(t *testing.T) {
-	t.Parallel()
+func (s *hygieneSuite) TestBadFlags() {
 	for _, flag := range []string{"minimum", "minimumLength"} {
-		t.Run(flag, func(t *testing.T) {
-			t.Parallel()
+		s.Run(flag, func(s *hygieneSuite) {
+			t := s.T()
 			analyzer := ruletest.Analyzer(t, hygiene.NewAnalyzers, `{"`+flag+`": "three"}`, "repeated-strings")
 			results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "repeatedtwo")
 			if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "flag repeated_strings."+flag+": ") {
@@ -50,8 +58,8 @@ func TestBadFlags(t *testing.T) {
 	}
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *hygieneSuite) TestAnalyzers() {
+	t := s.T()
 	const source = "general Go hygiene"
 	rules := []rule.Info{
 		{ID: "no-goto", Source: source, Summary: "no goto"},

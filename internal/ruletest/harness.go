@@ -2,6 +2,7 @@ package ruletest
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -37,6 +38,17 @@ func Load(t Reporter, environment Environment, dir string, paths ...string) []*p
 	}, paths...)
 }
 
+// LoadModule loads the packages and tests of the module in dir.
+func LoadModule(t Reporter, dir string) []*packages.Package {
+	t.Helper()
+	return load(t, &packages.Config{
+		Mode:  packages.LoadAllSyntax | packages.NeedModule,
+		Dir:   dir,
+		Tests: true,
+		Env:   append(os.Environ(), "GO111MODULE=on", "GOWORK=off"),
+	}, "./...")
+}
+
 func load(t Reporter, config *packages.Config, patterns ...string) []*packages.Package {
 	t.Helper()
 	pkgs, err := packages.Load(config, patterns...)
@@ -51,10 +63,10 @@ func load(t Reporter, config *packages.Config, patterns ...string) []*packages.P
 	return pkgs
 }
 
-// run runs an analyzer over the loaded packages whose paths, without a _test
+// Run runs an analyzer over the loaded packages whose paths, without a _test
 // or .test suffix, are listed, and checks its diagnostics against the
 // packages' want comments.
-func run(t Reporter, all []*packages.Package, analyzer *analysis.Analyzer, paths ...string) {
+func Run(t Reporter, all []*packages.Package, analyzer *analysis.Analyzer, paths ...string) {
 	t.Helper()
 	var roots []*packages.Package
 	for _, pkg := range all {

@@ -85,7 +85,7 @@ func serverRules() []entry {
 				"(or a function literal inside one) with a parameter of type *testing.T, *testing.B, *testing.F or testing.TB, which only tests can call: " +
 				"the timeouts defend a server against slow or malicious clients, and a test server has none.",
 			configure: func(analyzer *analysis.Analyzer) {
-				settings := setting.Plain(analyzer, timeoutSettings{Fields: defaultTimeouts()}, nil)
+				settings := setting.PlainFlags(analyzer, timeoutSettings{Fields: defaultTimeouts()}, nil)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, timeouts timeoutSettings) { checkServerTimeouts(pass, timeouts.Fields) })
 			},
 		},
@@ -176,7 +176,7 @@ func applicationRules() []entry {
 			info: info(globalDepsID, letsGo, "dependencies live on an application struct, injected rather than global"),
 			doc:  globalDependenciesDoc,
 			configure: func(analyzer *analysis.Analyzer) {
-				settings := setting.Plain(analyzer, dependencySettings{ImmutableInitializers: defaultImmutableInitializers()}, nil)
+				settings := setting.PlainFlags(analyzer, dependencySettings{ImmutableInitializers: defaultImmutableInitializers()}, nil)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, dependencies dependencySettings) {
 					checkGlobalDependencies(pass, dependencies.ImmutableInitializers)
 				})

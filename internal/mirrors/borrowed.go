@@ -31,7 +31,7 @@ const (
 )
 
 // borrowedDirectives returns the suppression comments in a file that were
-// written for golangci-lint or revive, as directives over the
+// written for golangci-lint, staticcheck or revive, as directives over the
 // rules in the catalog that mirror the suppressed checks. Each keeps the
 // semantics of the tool it was written for:
 //
@@ -39,6 +39,9 @@ const (
 //     group and, when a node starts on the next line in the same column,
 //     that whole node. Bare //nolint and //nolint:all, which golangci-lint
 //     applies itself, are left to it.
+//   - //lint:ignore covers the first line of the node the comment belongs
+//     to, and //lint:file-ignore covers the file. Both name checks and
+//     require a reason.
 //   - //revive:disable, -line and -next-line, with //revive:enable, switch
 //     revive's rules off and on by line. Naming no rule names every rule.
 //
@@ -48,6 +51,7 @@ const (
 func borrowedDirectives(fset *token.FileSet, file *ast.File, catalog []rule.Info, position func(token.Pos) location) []suppression {
 	directives := slices.Concat(
 		nolintDirectives(fset, file, catalog, position),
+		staticcheckDirectives(fset, file, catalog, position),
 		reviveDirectives(fset, file, catalog, position),
 	)
 	directives = slices.DeleteFunc(directives, func(d suppression) bool { return len(d.Rules) == 0 })

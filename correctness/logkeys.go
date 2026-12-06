@@ -110,7 +110,7 @@ func logSpecs() []spec {
 				"with auto, the default, the first key in the package that is not a single word sets the style.").
 			mirroring(rule.Whole("sloglint")).
 			configuring(func(analyzer *analysis.Analyzer) {
-				settings := setting.Plain(analyzer, keyStyleSettings{Style: defaultKeyStyle()}, checkKeyStyleSettings)
+				settings := setting.PlainFlags(analyzer, keyStyleSettings{Style: defaultKeyStyle()}, checkKeyStyleSettings)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, value keyStyleSettings) { checkLogKeyStyle(pass, value.Style) })
 			}),
 	}

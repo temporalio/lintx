@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
@@ -18,13 +19,21 @@ import (
 
 const complexityID = "nesting-weighted-length"
 
-func TestComplexity(t *testing.T) {
-	t.Parallel()
+type structureSuite struct {
+	parallelsuite.Suite[*structureSuite]
+}
+
+func TestStructure(t *testing.T) {
+	parallelsuite.Run(t, &structureSuite{})
+}
+
+func (s *structureSuite) TestComplexity() {
+	t := s.T()
 	ruletest.RunCases(t, structure.NewAnalyzers, ruletest.Case{Rule: complexityID, Settings: `{"budget": 5}`, Patterns: []string{"complexity"}})
 }
 
-func TestBadFlag(t *testing.T) {
-	t.Parallel()
+func (s *structureSuite) TestBadFlag() {
+	t := s.T()
 	analyzer := ruletest.Analyzer(t, structure.NewAnalyzers, `{"budget": "large"}`, complexityID)
 	results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "complexity")
 	if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "flag nesting_weighted_length.budget") {
@@ -38,8 +47,8 @@ type ignoreErrors struct{ *testing.T }
 
 func (*ignoreErrors) Errorf(string, ...any) {}
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *structureSuite) TestAnalyzers() {
+	t := s.T()
 	const source = "moshez/stolid's weighted line length"
 	rules := []rule.Info{
 		{ID: complexityID, Source: source, Summary: "every function fits a weighted-line budget in which nested lines cost more"},
@@ -47,8 +56,8 @@ func TestAnalyzers(t *testing.T) {
 	ruletest.CheckAnalyzers(t, rules, structure.Analyzers, source)
 }
 
-func TestComplexityUnreadableFile(t *testing.T) {
-	t.Parallel()
+func (s *structureSuite) TestComplexityUnreadableFile() {
+	t := s.T()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "x.go", "package x\n\nfunc f() { _ = 1 }\n", 0)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/temporalio/lintx/cheney"
@@ -13,8 +14,16 @@ import (
 
 const wrapRule = "wrap-errors"
 
-func TestDesignRules(t *testing.T) {
-	t.Parallel()
+type cheneySuite struct {
+	parallelsuite.Suite[*cheneySuite]
+}
+
+func TestCheneyExternal(t *testing.T) {
+	parallelsuite.Run(t, &cheneySuite{})
+}
+
+func (s *cheneySuite) TestDesignRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, cheney.NewAnalyzers,
 		ruletest.Case{Rule: "no-type-in-name", Patterns: []string{"typeinname"}},
 		ruletest.Case{Rule: "consistent-parameter-names", Patterns: []string{"consistentnames"}},
@@ -31,8 +40,8 @@ func TestDesignRules(t *testing.T) {
 	)
 }
 
-func TestErrorAndConcurrencyRules(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestErrorAndConcurrencyRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, cheney.NewAnalyzers,
 		ruletest.Case{Rule: "info-debug-only", Patterns: []string{"infodebug"}},
 		ruletest.Case{Rule: "handle-errors-once", Patterns: []string{"handleonce", "handlebranch"}},
@@ -48,28 +57,28 @@ func TestErrorAndConcurrencyRules(t *testing.T) {
 	)
 }
 
-func TestConfiguredPackageRules(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestConfiguredPackageRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, cheney.NewAnalyzers,
 		ruletest.Case{Rule: wrapRule, Settings: `{"extraIgnoreSigs": ["wrapdep.NewNotFound("]}`, Patterns: []string{"wrapextra"}},
 		ruletest.Case{Rule: wrapRule, Settings: `{"ignoreSigs": ["wrapdep.New"]}`, Patterns: []string{"wrapreplace"}},
 	)
 }
 
-func TestConsistentNamesInModule(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestConsistentNamesInModule() {
+	t := s.T()
 	loaded := ruletest.LoadModule(t, filepath.Join(analysistest.TestData(), "modnames"))
 	ruletest.Run(t, loaded, ruletest.Analyzer(t, cheney.NewAnalyzers, "", "consistent-parameter-names"), "example.com/modnames/b")
 }
 
-func TestWrapErrorsInModule(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestWrapErrorsInModule() {
+	t := s.T()
 	loaded := ruletest.LoadModule(t, filepath.Join(analysistest.TestData(), "modwrap"))
 	ruletest.Run(t, loaded, ruletest.Analyzer(t, cheney.NewAnalyzers, "", wrapRule), "example.com/modwrap/b")
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *cheneySuite) TestAnalyzers() {
+	t := s.T()
 	const source = "Dave Cheney"
 	info := func(id, summary string) rule.Info {
 		return rule.Info{ID: id, Source: source, Summary: summary}

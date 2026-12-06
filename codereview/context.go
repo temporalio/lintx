@@ -402,7 +402,7 @@ func contextRules() []entry {
 			info: info(idContextInStruct, sourceReview, "don't store a context.Context in a struct field").Mirroring(rule.Whole("containedctx")),
 			how:  contextInStructHow,
 			configure: func(analyzer *analysis.Analyzer) {
-				settings := setting.Plain(analyzer, defaultContextSettings(), nil)
+				settings := setting.PlainFlags(analyzer, defaultContextSettings(), nil)
 				analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, s contextSettings) { s.check(pass) })
 			},
 		},

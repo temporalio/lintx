@@ -16,12 +16,14 @@ package setting
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -38,6 +40,10 @@ const (
 	kindText kind = iota
 	kindList
 	kindJSON
+	kindInt
+	kindFloat
+	kindBool
+	kindUnmarshalText
 )
 
 // flagError is a flag whose value is not valid.
@@ -86,14 +92,16 @@ func (f *field) Set(text string) error {
 // pass a rule's structured settings to the flag as they are.
 func (f *field) IsJSON() bool { return f.kind == kindJSON }
 
+// IsBoolFlag allows an opt-in boolean flag to be set by its name alone.
+func (f *field) IsBoolFlag() bool { return f.kind == kindBool }
+
 // Settings are the settings of one analyzer, of type T, which its flags set,
 // prepared for its checks as a P.
 type Settings[T, P any] struct {
 	analyzer string
 	defaults T
 	fields   map[string]*field
-	prepare  func(T) P
-	check    func(T) error
+	prepare  func(T) (P, error)
 
 	mu       sync.Mutex
 	done     bool
@@ -108,6 +116,27 @@ type Settings[T, P any] struct {
 // shares with other rules names those. Prepare turns the settings into what
 // the checks use; it runs once, when the analyzer first asks for them.
 func BindOnly[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) P, names ...string) *Settings[T, P] {
+	return bind(a, defaults, func(value T) (P, error) { return prepare(value), nil }, false, names)
+}
+
+// BindChecked binds flags with plain numeric, boolean and text-marshaled
+// values. Prepare validates and transforms the settings on first use.
+func BindChecked[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error), names ...string) *Settings[T, P] {
+	return bind(a, defaults, prepare, true, names)
+}
+
+// PlainFlags binds the same flag formats as BindChecked and returns the
+// settings as read, optionally validating them first.
+func PlainFlags[T any](a *analysis.Analyzer, defaults T, check func(T) error) *Settings[T, T] {
+	return BindChecked(a, defaults, func(value T) (T, error) {
+		if check != nil {
+			return value, check(value)
+		}
+		return value, nil
+	})
+}
+
+func bind[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) (P, error), plainFlags bool, names []string) *Settings[T, P] {
 	s := &Settings[T, P]{analyzer: a.Name, defaults: defaults, fields: map[string]*field{}, prepare: prepare}
 	value := reflect.ValueOf(defaults)
 	if value.Kind() != reflect.Struct {
@@ -120,13 +149,25 @@ func BindOnly[T, P any](a *analysis.Analyzer, defaults T, prepare func(T) P, nam
 			continue
 		}
 		f := &field{owner: s, index: index, kind: kindOf(structField.Type)}
+		if plainFlags {
+			f.kind = plainKindOf(structField.Type)
+		}
 		text, err := format(f.kind, value.Field(index))
 		if err != nil {
 			panic(fmt.Sprintf("setting: default of %s.%s: %v", a.Name, name, err))
 		}
 		f.text, f.example = text, text
+		description := usage(f.kind)
+		if plainFlags {
+			if example := structField.Tag.Get("example"); example != "" {
+				f.example = example
+			}
+			if doc := structField.Tag.Get("doc"); doc != "" {
+				description = doc + " (" + description + ")"
+			}
+		}
 		s.fields[name] = f
-		a.Flags.Var(f, name, usage(f.kind))
+		a.Flags.Var(f, name, description)
 	}
 	for _, name := range names {
 		if s.fields[name] == nil {
@@ -146,13 +187,16 @@ func Plain[T any](a *analysis.Analyzer, defaults T) *Settings[T, T] {
 // that [Invalid] made names the flag of the field it is about; any other
 // names the analyzer.
 func Validated[T any](a *analysis.Analyzer, defaults T, check func(T) error) *Settings[T, T] {
-	s := Plain(a, defaults)
-	s.check = check
-	return s
+	return bind(a, defaults, func(value T) (T, error) {
+		if check != nil {
+			return value, check(value)
+		}
+		return value, nil
+	}, false, nil)
 }
 
-// Invalid returns the error a check of [Validated] returns to reject the
-// value of the field with the json name name.
+// Invalid rejects a field by its JSON name so the error identifies the
+// analyzer's flag.
 func Invalid(name string, err error) error {
 	return &fieldError{name: name, err: err}
 }
@@ -205,16 +249,14 @@ func (s *Settings[T, P]) load() (P, error) {
 	if len(errs) > 0 {
 		return zero, errors.Join(errs...)
 	}
-	settings := value.Interface().(T)
-	if s.check != nil {
-		if err := s.check(settings); err != nil {
-			if rejected, ok := errors.AsType[*fieldError](err); ok {
-				return zero, &flagError{Flag: s.analyzer + "." + rejected.name, Err: rejected.err}
-			}
-			return zero, fmt.Errorf("settings of %s: %w", s.analyzer, err)
+	prepared, err := s.prepare(value.Interface().(T))
+	if err != nil {
+		if rejected, ok := errors.AsType[*fieldError](err); ok {
+			return zero, &flagError{Flag: s.analyzer + "." + rejected.name, Err: rejected.err}
 		}
+		return zero, fmt.Errorf("settings of %s: %w", s.analyzer, err)
 	}
-	return s.prepare(settings), nil
+	return prepared, nil
 }
 
 // Run returns an analyzer's run function: it gets the settings and calls
@@ -241,6 +283,27 @@ func kindOf(t reflect.Type) kind {
 	return kindJSON
 }
 
+var textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
+
+// plainKindOf returns how a flag sets a field of type t.
+func plainKindOf(t reflect.Type) kind {
+	switch {
+	case reflect.PointerTo(t).Implements(textUnmarshaler):
+		return kindUnmarshalText
+	case t.Kind() == reflect.String:
+		return kindText
+	case t.Kind() == reflect.Bool:
+		return kindBool
+	case t.Kind() >= reflect.Int && t.Kind() <= reflect.Int64:
+		return kindInt
+	case t.Kind() == reflect.Float32 || t.Kind() == reflect.Float64:
+		return kindFloat
+	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String && !reflect.PointerTo(t.Elem()).Implements(textUnmarshaler):
+		return kindList
+	}
+	return kindJSON
+}
+
 // usage describes a flag of kind k.
 func usage(k kind) string {
 	switch k {
@@ -248,6 +311,12 @@ func usage(k kind) string {
 		return "comma-separated list"
 	case kindJSON:
 		return "JSON"
+	case kindInt:
+		return "integer"
+	case kindFloat:
+		return "number"
+	case kindBool:
+		return "boolean"
 	}
 	return "text"
 }
@@ -257,6 +326,12 @@ func format(k kind, value reflect.Value) (string, error) {
 	switch k {
 	case kindText:
 		return value.String(), nil
+	case kindBool:
+		return strconv.FormatBool(value.Bool()), nil
+	case kindInt:
+		return strconv.FormatInt(value.Int(), 10), nil
+	case kindFloat:
+		return strconv.FormatFloat(value.Float(), 'g', -1, 64), nil
 	case kindList:
 		parts := make([]string, value.Len())
 		for i := range parts {
@@ -267,6 +342,14 @@ func format(k kind, value reflect.Value) (string, error) {
 		}
 		return strings.Join(parts, listSeparator), nil
 	}
+	if k == kindUnmarshalText {
+		marshaler, ok := value.Interface().(encoding.TextMarshaler)
+		if !ok {
+			return "", fmt.Errorf("%s has no text marshaler", value.Type())
+		}
+		text, err := marshaler.MarshalText()
+		return string(text), err
+	}
 	text, err := json.Marshal(value.Interface())
 	return string(text), err
 }
@@ -276,6 +359,24 @@ func parse(k kind, text string, value reflect.Value) error {
 	switch k {
 	case kindText:
 		value.SetString(text)
+	case kindBool:
+		b, err := strconv.ParseBool(text)
+		if err != nil {
+			return fmt.Errorf("%q is not a boolean", text)
+		}
+		value.SetBool(b)
+	case kindInt:
+		n, err := strconv.ParseInt(text, 10, value.Type().Bits())
+		if err != nil {
+			return fmt.Errorf("%q is not an integer", text)
+		}
+		value.SetInt(n)
+	case kindFloat:
+		n, err := strconv.ParseFloat(text, value.Type().Bits())
+		if err != nil {
+			return fmt.Errorf("%q is not a number", text)
+		}
+		value.SetFloat(n)
 	case kindList:
 		list := reflect.MakeSlice(value.Type(), 0, 0)
 		for part := range strings.SplitSeq(text, listSeparator) {
@@ -287,6 +388,12 @@ func parse(k kind, text string, value reflect.Value) error {
 			list = reflect.Append(list, element)
 		}
 		value.Set(list)
+	case kindUnmarshalText:
+		fresh := reflect.New(value.Type())
+		if err := fresh.Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(text)); err != nil {
+			return err
+		}
+		value.Set(fresh.Elem())
 	default:
 		fresh := reflect.New(value.Type())
 		decoder := json.NewDecoder(bytes.NewReader([]byte(text)))

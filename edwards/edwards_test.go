@@ -3,6 +3,8 @@ package edwards_test
 import (
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
+
 	"github.com/temporalio/lintx/edwards"
 	"github.com/temporalio/lintx/internal/rule"
 	"github.com/temporalio/lintx/internal/ruletest"
@@ -10,8 +12,16 @@ import (
 
 const timeoutsRule = "server-timeouts"
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+type edwardsSuite struct {
+	parallelsuite.Suite[*edwardsSuite]
+}
+
+func TestEdwards(t *testing.T) {
+	parallelsuite.Run(t, &edwardsSuite{})
+}
+
+func (s *edwardsSuite) TestAnalyzers() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, edwards.NewAnalyzers,
 		ruletest.Case{Rule: timeoutsRule, Patterns: []string{"timeouts/app", "timeouts/plain"}},
 		ruletest.Case{Rule: "no-listen-and-serve", Patterns: []string{"listen/app"}},
@@ -25,16 +35,16 @@ func TestAnalyzers(t *testing.T) {
 	)
 }
 
-func TestSettings(t *testing.T) {
-	t.Parallel()
+func (s *edwardsSuite) TestSettings() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, edwards.NewAnalyzers,
 		ruletest.Case{Rule: timeoutsRule, Settings: `{"fields": ["ReadTimeout"]}`, Patterns: []string{"timeouts/custom"}},
 		ruletest.Case{Rule: "no-global-dependencies", Settings: `{"immutableInitializers": ["globals/custom.newHandlers"]}`, Patterns: []string{"globals/custom"}},
 	)
 }
 
-func TestAnalyzersDocumented(t *testing.T) {
-	t.Parallel()
+func (s *edwardsSuite) TestAnalyzersDocumented() {
+	t := s.T()
 	letsGo, further := `Alex Edwards, "Let's Go"`, `Alex Edwards, "Let's Go Further"`
 	rules := []rule.Info{
 		{ID: timeoutsRule, Source: letsGo, Summary: "every http.Server sets ReadTimeout, ReadHeaderTimeout, WriteTimeout and IdleTimeout"},

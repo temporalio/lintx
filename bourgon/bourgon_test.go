@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/temporalio/lintx/bourgon"
@@ -11,8 +12,16 @@ import (
 	"github.com/temporalio/lintx/internal/ruletest"
 )
 
-func TestRules(t *testing.T) {
-	t.Parallel()
+type bourgonSuite struct {
+	parallelsuite.Suite[*bourgonSuite]
+}
+
+func TestBourgon(t *testing.T) {
+	parallelsuite.Run(t, &bourgonSuite{})
+}
+
+func (s *bourgonSuite) TestRules() {
+	t := s.T()
 	ruletest.RunCasesOnce(t, bourgon.NewAnalyzers,
 		ruletest.Case{Rule: "goroutine-waited", Patterns: []string{"goroutinewaited"}},
 		ruletest.Case{Rule: "actionable-logs", Patterns: []string{"actionablelogs", "actionablelogscli", "actionablelogsargs", "actionablelogsflag", "actionablelogsname", "actionablelogsindex"}},
@@ -22,8 +31,8 @@ func TestRules(t *testing.T) {
 	)
 }
 
-func TestBadFlag(t *testing.T) {
-	t.Parallel()
+func (s *bourgonSuite) TestBadFlag() {
+	t := s.T()
 	analyzer := ruletest.Analyzer(t, bourgon.NewAnalyzers, `{"maxMethods": "many"}`, "small-consumer-interfaces")
 	results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "smallinterfacesconfig")
 	if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "flag small_consumer_interfaces.maxMethods") {
@@ -37,8 +46,8 @@ type ignoreErrors struct{ *testing.T }
 
 func (*ignoreErrors) Errorf(string, ...any) {}
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *bourgonSuite) TestAnalyzers() {
+	t := s.T()
 	rules := []rule.Info{
 		{ID: "goroutine-waited", Source: "Peter Bourgon", Summary: "every long-running goroutine has a stop mechanism and something waits for it to exit"},
 		{ID: "actionable-logs", Source: "Peter Bourgon", Summary: "log only actionable information"},

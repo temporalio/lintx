@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/checker"
 	"golang.org/x/tools/go/packages"
@@ -243,16 +244,24 @@ func structureCases() []ruleCase {
 	}
 }
 
-func TestRules(t *testing.T) {
-	t.Parallel()
+type testconventionsSuite struct {
+	parallelsuite.Suite[*testconventionsSuite]
+}
+
+func TestTestconventionsExternal(t *testing.T) {
+	parallelsuite.Run(t, &testconventionsSuite{})
+}
+
+func (s *testconventionsSuite) TestRules() {
+	t := s.T()
 	pkgs := loadTestdata(t)
 	cases := slices.Concat(assertionCases(), failpointCases(), structureCases())
 	for _, c := range cases {
 		if c.name == "" {
 			c.settings = ""
 		}
-		t.Run(c.id+" "+c.name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(c.id+" "+c.name, func(s *testconventionsSuite) {
+			t := s.T()
 			c.run(t, pkgs)
 		})
 	}
@@ -261,8 +270,8 @@ func TestRules(t *testing.T) {
 // TestInertByDefault checks that the rules about packages only a
 // configuration can name check nothing without one, and that the rules
 // scoped to packages check nothing outside them.
-func TestInertByDefault(t *testing.T) {
-	t.Parallel()
+func (s *testconventionsSuite) TestInertByDefault() {
+	t := s.T()
 	pkgs := loadTestdata(t)
 	tests := []struct {
 		id       string
@@ -278,8 +287,8 @@ func TestInertByDefault(t *testing.T) {
 		{id: "doc-go", packages: []string{"project/docgo/missing"}, settings: `{"packages": ["project/maxwait"]}`},
 	}
 	for _, test := range tests {
-		t.Run(test.id, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.id, func(s *testconventionsSuite) {
+			t := s.T()
 			c := ruleCase{id: test.id, settings: test.settings, packages: test.packages}
 			graph, err := checker.Analyze([]*analysis.Analyzer{ruletest.Analyzer(t, testconventions.NewAnalyzers, c.settings, c.id)}, c.roots(pkgs), &checker.Options{})
 			if err != nil {

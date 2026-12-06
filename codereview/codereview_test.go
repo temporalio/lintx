@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 	"golang.org/x/tools/go/analysis/checker"
@@ -207,23 +208,31 @@ func matchDiagnostics(t *testing.T, graph *checker.Graph, expectations []*expect
 	}
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+type codereviewSuite struct {
+	parallelsuite.Suite[*codereviewSuite]
+}
+
+func TestCodereview(t *testing.T) {
+	parallelsuite.Run(t, &codereviewSuite{})
+}
+
+func (s *codereviewSuite) TestAnalyzers() {
+	t := s.T()
 	loaded := loadTestdata(t)
 	for ruleID, names := range cases() {
-		t.Run(ruleID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(ruleID, func(s *codereviewSuite) {
+			t := s.T()
 			loaded.check(t, analyzerFor(t, "", ruleID), names...)
 		})
 	}
-	t.Run("settings", func(t *testing.T) {
-		t.Parallel()
+	s.Run("settings", func(s *codereviewSuite) {
+		t := s.T()
 		loaded.check(t, analyzerFor(t, `{"exemptFields": ["custom"]}`, "context-in-struct"), "contextstructcustom")
 	})
 }
 
-func TestAnalyzersCovered(t *testing.T) {
-	t.Parallel()
+func (s *codereviewSuite) TestAnalyzersCovered() {
+	t := s.T()
 	names := make([]string, 0, len(codereview.Analyzers))
 	rules := make([]rule.Info, 0, len(codereview.Analyzers))
 	for _, analyzer := range codereview.Analyzers {

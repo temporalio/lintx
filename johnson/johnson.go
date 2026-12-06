@@ -71,7 +71,7 @@ func buildAnalyzers() []*analysis.Analyzer {
 			}
 			return pass.Module.Path
 		})
-		settings = setting.Plain(analyzer, rootSettings{}, nil)
+		settings = setting.PlainFlags(analyzer, rootSettings{}, nil)
 		run := analyzer.Run
 		analyzer.Run = func(pass *analysis.Pass) (any, error) {
 			if _, err := settings.Get(); err != nil {

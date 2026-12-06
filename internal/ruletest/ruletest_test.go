@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func loadSample(t *testing.T, paths ...string) []*packages.Package {
 
 func (s *ruletestSuite) TestRun() {
 	t := s.T()
-	run(t, loadSample(t, "sample"), reporting("test-funcs", "func %s"), "sample")
+	Run(t, loadSample(t, "sample"), reporting("test-funcs", "func %s"), "sample")
 }
 
 // contains reports, for each wanted substring, whether some error has it.
@@ -133,7 +134,7 @@ func (s *ruletestSuite) TestRunFailures() {
 	for _, test := range tests {
 		s.Run(test.name, func(s *ruletestSuite) {
 			t := s.T()
-			got := record(func(r Reporter) { run(r, pkgs, test.analyzer, test.paths...) })
+			got := record(func(r Reporter) { Run(r, pkgs, test.analyzer, test.paths...) })
 			if got.fatal != test.wantFatal {
 				t.Errorf("fatal = %v, want %v; errors: %q", got.fatal, test.wantFatal, got.errors)
 			}
@@ -156,4 +157,12 @@ func (s *ruletestSuite) TestLoadFailures() {
 	if !failed.fatal || len(contains(failed.errors, "packages.Load")) > 0 {
 		t.Errorf("loading with a broken go command: fatal %v, errors %q", failed.fatal, failed.errors)
 	}
+}
+
+func (s *ruletestSuite) TestLoadModule() {
+	t := s.T()
+	pkgs := LoadModule(t, filepath.Join(analysistest.TestData(), "mod"))
+	s.NotEmpty(pkgs)
+	s.NotNil(pkgs[0].Module)
+	s.Equal("example.com/mod", pkgs[0].Module.Path)
 }

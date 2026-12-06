@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/checker"
 
@@ -24,8 +25,16 @@ func analyzerFor(t *testing.T, settings, ruleID string) *analysis.Analyzer {
 	return ruletest.Analyzer(t, conventions.NewAnalyzers, settings, ruleID)
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+type conventionsSuite struct {
+	parallelsuite.Suite[*conventionsSuite]
+}
+
+func TestConventionsExternal(t *testing.T) {
+	parallelsuite.Run(t, &conventionsSuite{})
+}
+
+func (s *conventionsSuite) TestAnalyzers() {
+	t := s.T()
 	cases := analyzerCases(t)
 	covered := map[string]bool{}
 	patterns := make([]string, 0, len(cases))
@@ -40,8 +49,8 @@ func TestAnalyzers(t *testing.T) {
 		}
 	}
 	for _, test := range cases {
-		t.Run(strings.Join(append([]string{test.Rule}, test.Packages...), " "), func(t *testing.T) {
-			t.Parallel()
+		s.Run(strings.Join(append([]string{test.Rule}, test.Packages...), " "), func(s *conventionsSuite) {
+			t := s.T()
 			pkgs := selectPackages(loaded, test.Packages...)
 			if len(pkgs) == 0 {
 				t.Fatalf("no testdata packages %v", test.Packages)
@@ -73,8 +82,8 @@ func analyzerCases(t *testing.T) []analyzerCase {
 	return cases
 }
 
-func TestSettingsErrors(t *testing.T) {
-	t.Parallel()
+func (s *conventionsSuite) TestSettingsErrors() {
+	t := s.T()
 	tests := []struct {
 		rule string
 		raw  string
@@ -86,8 +95,8 @@ func TestSettingsErrors(t *testing.T) {
 	}
 	loaded := loadTestdata(t, "project/plainpkg")
 	for _, test := range tests {
-		t.Run(test.rule+" "+test.raw, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.rule+" "+test.raw, func(s *conventionsSuite) {
+			t := s.T()
 			analyzer := analyzerFor(t, test.raw, test.rule)
 			graph, err := checker.Analyze([]*analysis.Analyzer{analyzer}, selectPackages(loaded, "project/plainpkg"), &checker.Options{Sequential: true})
 			if err != nil {
@@ -102,8 +111,8 @@ func TestSettingsErrors(t *testing.T) {
 	}
 }
 
-func TestSettingsApply(t *testing.T) {
-	t.Parallel()
+func (s *conventionsSuite) TestSettingsApply() {
+	t := s.T()
 	loaded := loadTestdata(t, "project/plainpkg")
 	analyzer := analyzerFor(t, `{"pattern": "https://example.com/[0-9]+"}`, "todo-format")
 	graph, err := checker.Analyze([]*analysis.Analyzer{analyzer}, selectPackages(loaded, "project/plainpkg"), &checker.Options{Sequential: true})
@@ -117,8 +126,8 @@ func TestSettingsApply(t *testing.T) {
 	}
 }
 
-func TestAnalyzerDocs(t *testing.T) {
-	t.Parallel()
+func (s *conventionsSuite) TestAnalyzerDocs() {
+	t := s.T()
 	rules := make([]rule.Info, 0, len(conventions.Analyzers))
 	for _, analyzer := range conventions.Analyzers {
 		summary, _, _ := strings.Cut(analyzer.Doc, "\n\n")
@@ -139,8 +148,8 @@ func TestAnalyzerDocs(t *testing.T) {
 
 // TestInertByDefault checks that the rules about packages, types and paths
 // that only a configuration can name check nothing without one.
-func TestInertByDefault(t *testing.T) {
-	t.Parallel()
+func (s *conventionsSuite) TestInertByDefault() {
+	t := s.T()
 	tests := []struct {
 		rule     string
 		packages []string
@@ -156,8 +165,8 @@ func TestInertByDefault(t *testing.T) {
 	}
 	loaded := loadTestdata(t, patterns...)
 	for _, test := range tests {
-		t.Run(test.rule, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.rule, func(s *conventionsSuite) {
+			t := s.T()
 			analyzer := analyzerFor(t, "", test.rule)
 			if got := diagnostics(t, analyzer, selectPackages(loaded, test.packages...)); len(got) != 0 {
 				t.Errorf("%s with default settings reported %q, want nothing", test.rule, got)
@@ -166,8 +175,8 @@ func TestInertByDefault(t *testing.T) {
 	}
 }
 
-func TestPoolRuleFlags(t *testing.T) {
-	t.Parallel()
+func (s *conventionsSuite) TestPoolRuleFlags() {
+	t := s.T()
 	want := map[string][]string{
 		"goroutine_lifecycle_ctx":       {"package", "submit", "type"},
 		"goroutine_owner_has_lifecycle": {"package", "submit", "type"},

@@ -11,8 +11,8 @@ import (
 	"github.com/temporalio/lintx/testconventions"
 )
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *testconventionsSuite) TestAnalyzers() {
+	t := s.T()
 	rules := testconventions.Rules()
 	ruletest.CheckAnalyzers(t, rules, testconventions.Analyzers, "Temporal convention")
 	var got []string
@@ -36,8 +36,7 @@ type failing struct{ *testing.T }
 
 func (*failing) Errorf(string, ...any) {}
 
-func TestBadSettingsAreRejected(t *testing.T) {
-	t.Parallel()
+func (s *testconventionsSuite) TestBadSettingsAreRejected() {
 	tests := []struct {
 		id   string
 		raw  string
@@ -50,8 +49,8 @@ func TestBadSettingsAreRejected(t *testing.T) {
 		{id: "duplicated-test-helpers", raw: `{"minStatements": "two"}`, flag: "duplicated_test_helpers.minStatements"},
 	}
 	for _, test := range tests {
-		t.Run(test.id+" "+test.raw, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.id+" "+test.raw, func(s *testconventionsSuite) {
+			t := s.T()
 			analyzer := ruletest.Analyzer(t, testconventions.NewAnalyzers, test.raw, test.id)
 			results := analysistest.Run(&failing{T: t}, analysistest.TestData(), analyzer, "project/duplicates")
 			if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), test.flag) {

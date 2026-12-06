@@ -60,7 +60,7 @@ const declaration (var x = "s"), in a larger expression ("s" + x, ("s")), in
 an import path or in a struct tag is not counted. Files that import testing
 or testify, which are test suites and helpers, are not counted either.
 Settings: "minimum" and "minimumLength".`, nil)
-	settings := setting.Plain(analyzer, repeatedSettings{Minimum: defaultMinimumRepeats, MinimumLength: defaultMinimumLength}, nil)
+	settings := setting.PlainFlags(analyzer, repeatedSettings{Minimum: defaultMinimumRepeats, MinimumLength: defaultMinimumLength}, nil)
 	analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, settings repeatedSettings) {
 		occurrences := map[string][]*ast.BasicLit{}
 		var order []string

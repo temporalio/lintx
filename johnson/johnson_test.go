@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
@@ -23,8 +24,15 @@ func analyzerFor(t *testing.T, ruleID, root string) *analysis.Analyzer {
 	return ruletest.Analyzer(t, johnson.NewAnalyzers, settings, ruleID)
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+type johnsonSuite struct {
+	parallelsuite.Suite[*johnsonSuite]
+}
+
+func TestJohnson(t *testing.T) {
+	parallelsuite.Run(t, &johnsonSuite{})
+}
+
+func (s *johnsonSuite) TestAnalyzers() {
 	tests := []struct {
 		ruleID   string
 		root     string
@@ -34,18 +42,17 @@ func TestAnalyzers(t *testing.T) {
 		{ruleID: "no-dependency-types-in-domain", root: "example.com/domain", patterns: []string{"example.com/domain/..."}},
 	}
 	for _, test := range tests {
-		t.Run(test.ruleID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(test.ruleID, func(s *johnsonSuite) {
+			t := s.T()
 			analysistest.Run(t, analysistest.TestData(), analyzerFor(t, test.ruleID, test.root), test.patterns...)
 		})
 	}
 }
 
-func TestAnalyzersWithoutRoot(t *testing.T) {
-	t.Parallel()
+func (s *johnsonSuite) TestAnalyzersWithoutRoot() {
 	for _, info := range rules() {
-		t.Run(info.ID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(info.ID, func(s *johnsonSuite) {
+			t := s.T()
 			results := analysistest.Run(t, analysistest.TestData(), analyzerFor(t, info.ID, ""), "example.com/unrooted")
 			for _, result := range results {
 				if len(result.Diagnostics) != 0 {
@@ -56,11 +63,10 @@ func TestAnalyzersWithoutRoot(t *testing.T) {
 	}
 }
 
-func TestBadFlag(t *testing.T) {
-	t.Parallel()
+func (s *johnsonSuite) TestBadFlag() {
 	for _, info := range rules() {
-		t.Run(info.ID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(info.ID, func(s *johnsonSuite) {
+			t := s.T()
 			analyzer := johnson.NewAnalyzers()[0]
 			for _, candidate := range johnson.NewAnalyzers() {
 				if candidate.Name == rule.AnalyzerName(info.ID) {
@@ -86,18 +92,17 @@ func rules() []rule.Info {
 	}
 }
 
-func TestAnalyzerDocs(t *testing.T) {
-	t.Parallel()
+func (s *johnsonSuite) TestAnalyzerDocs() {
+	t := s.T()
 	ruletest.CheckAnalyzers(t, rules(), johnson.Analyzers, "Ben Johnson")
 }
 
 // TestModuleRoot checks that, without the root flag, the package at the
 // module path is the root domain package, and only it is checked.
-func TestModuleRoot(t *testing.T) {
-	t.Parallel()
+func (s *johnsonSuite) TestModuleRoot() {
 	for ruleID, module := range map[string]string{"root-stdlib-only": "stdlibmod", "no-dependency-types-in-domain": "typesmod"} {
-		t.Run(ruleID, func(t *testing.T) {
-			t.Parallel()
+		s.Run(ruleID, func(s *johnsonSuite) {
+			t := s.T()
 			analysistest.Run(t, filepath.Join(analysistest.TestData(), module), ruletest.Analyzer(t, johnson.NewAnalyzers, "", ruleID), "./...")
 		})
 	}

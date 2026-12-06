@@ -1,12 +1,13 @@
 // Package mirrors honours the suppression comments of other linters for the
 // rules that reimplement their checks, reading each comment as
-// golangci-lint and revive do.
+// golangci-lint, Staticcheck and revive do.
 //
 // golangci-lint matches //nolint by linter name, so a comment written for
 // revive does not reach an analyzer of this module. A rule whose rule.Info
 // lists the checks it mirrors gets its analyzer wrapped by [honour]: a
-// finding is dropped when the file's //nolint or //revive:disable comments
-// cover its line and silence a check the rule mirrors.
+// finding is dropped when a named //nolint, //lint:ignore,
+// //lint:file-ignore or //revive:disable directive covers it and silences a
+// check the rule mirrors.
 //
 // The finding is dropped inside the analyzer, before golangci-lint sees it,
 // and the analyzer cannot know which linters golangci-lint runs. So with

@@ -4,4 +4,9 @@
 //
 // The root domain package is the package at the module path, unless the
 // root flag of a rule's analyzer names another package path.
+//
+// Analyzers
+//
+//   - root_stdlib_only: the root domain package imports only the standard library
+//   - no_dependency_types_in_domain: the root domain package's declarations expose no types from outside the standard library
 package johnson

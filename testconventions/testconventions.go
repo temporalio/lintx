@@ -37,7 +37,7 @@ func compiledRule[S any](info rule.Info, doc string, defaults S, prepare func(S)
 		info: info,
 		doc:  doc,
 		configure: func(analyzer *analysis.Analyzer) {
-			settings := setting.Bind(analyzer, defaults, prepare)
+			settings := setting.BindChecked(analyzer, defaults, prepare)
 			analyzer.Run = setting.Run(settings, func(pass *analysis.Pass, run check) { run(pass) })
 		},
 	}

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
@@ -21,11 +22,19 @@ var rules = []string{
 	"log-key-value", "log-key-style",
 }
 
+type correctnessSuite struct {
+	parallelsuite.Suite[*correctnessSuite]
+}
+
+func TestCorrectness(t *testing.T) {
+	parallelsuite.Run(t, &correctnessSuite{})
+}
+
 // TestRules runs every rule over the testdata package named after it, and
 // the log key style rule over one package per configured style. The
 // testdata is loaded once for all of them.
-func TestRules(t *testing.T) {
-	t.Parallel()
+func (s *correctnessSuite) TestRules() {
+	t := s.T()
 	cases := make([]ruletest.Case, 0, len(rules)+3)
 	for _, entry := range rules {
 		cases = append(cases, ruletest.Case{Rule: entry, Patterns: []string{entry}})
@@ -36,8 +45,8 @@ func TestRules(t *testing.T) {
 	ruletest.RunCasesOnce(t, correctness.NewAnalyzers, cases...)
 }
 
-func TestAnalyzers(t *testing.T) {
-	t.Parallel()
+func (s *correctnessSuite) TestAnalyzers() {
+	t := s.T()
 	if err := analysis.Validate(correctness.Analyzers); err != nil {
 		t.Errorf("analysis.Validate: %v", err)
 	}
@@ -61,11 +70,10 @@ type ignoreErrors struct{ *testing.T }
 
 func (*ignoreErrors) Errorf(string, ...any) {}
 
-func TestBadStyle(t *testing.T) {
-	t.Parallel()
+func (s *correctnessSuite) TestBadStyle() {
 	for name, style := range map[string]string{"unknown style": "pascal", "empty style": ""} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		s.Run(name, func(s *correctnessSuite) {
+			t := s.T()
 			analyzer := ruletest.Analyzer(t, correctness.NewAnalyzers, `{"style": "`+style+`"}`, "log-key-style")
 			results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "log-key-style-snake")
 			if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "flag log_key_style.style: ") {

@@ -35,7 +35,7 @@ func CheckMirrors(t *testing.T, build Build, rules []rule.Info) {
 
 // checkMirrorsTable checks a package's table of mirrors: no rule is listed
 // twice, where one entry would hide the other's mirrors; every mirror names
-// a linter; and a mirror of revive names the check, as its
+// a linter; and a mirror of staticcheck or revive names the check, as their
 // comments do.
 func checkMirrorsTable(t Reporter, rules []rule.Info) {
 	t.Helper()
@@ -46,7 +46,7 @@ func checkMirrorsTable(t Reporter, rules []rule.Info) {
 		}
 		seen[entry.ID] = true
 		for _, mirror := range entry.Mirrors {
-			needsCheck := mirror.Linter == rule.Revive
+			needsCheck := mirror.Linter == rule.Revive || mirror.Linter == rule.Staticcheck
 			if mirror.Linter == "" || needsCheck && mirror.Check == "" {
 				t.Errorf("rule %s has an incomplete mirror %+v", entry.ID, mirror)
 			}

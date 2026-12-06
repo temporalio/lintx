@@ -88,7 +88,7 @@ func newHomemadeCrypto() *analysis.Analyzer {
 			"decrypt, cipher, encipher or decipher and whose body calls nothing from crypto/*, "+
 			"golang.org/x/crypto or an allowed package.", catalog(), homemadeCryptoID),
 	}
-	approved := setting.Plain(analyzer, cryptoSettings{Allowed: []rule.Glob{"filippo.io/**"}}, nil)
+	approved := setting.PlainFlags(analyzer, cryptoSettings{Allowed: []rule.Glob{"filippo.io/**"}}, nil)
 	analyzer.Run = func(pass *analysis.Pass) (any, error) {
 		settings, err := approved.Get()
 		if err != nil {
