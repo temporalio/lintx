@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/temporalio/lintx/errortype"
-	"github.com/temporalio/lintx/nilaway"
 	"github.com/temporalio/lintx/workflowcheck"
 	"golang.org/x/tools/go/analysis"
 )
@@ -18,15 +17,6 @@ func TestAnalyzerExports(t *testing.T) {
 	}{
 		{"errortype", errortype.Analyzers, []setting{
 			{"style-check", "false", "true"},
-		}},
-		{"nilaway", nilaway.Analyzers, []setting{
-			{"exclude-file-docstrings", "", "Generated,Do not edit"},
-			{"exclude-pkgs", "", "example.com/ignored,example.org/ignored"},
-			{"include-pkgs", "", "example.com,example.org"},
-			{"experimental-anonymous-function", "false", "true"},
-			{"experimental-struct-init", "false", "true"},
-			{"group-error-messages", "true", "false"},
-			{"exclude-test-files", "false", "true"},
 		}},
 		{"workflowcheck", workflowcheck.Analyzers, []setting{
 			{"decls", "", `{"time.Now":false}`},

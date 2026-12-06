@@ -33,10 +33,6 @@ linters:
       lintx/errortype:
         analyzers:
           errortype: true
-      lintx/nilaway:
-        analyzers:
-          # Keep nilaway off until it is scoped.
-          nilaway: false
       nilerr: true
       revive:
         exclude:
