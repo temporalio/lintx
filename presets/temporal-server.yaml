@@ -1,3 +1,0 @@
-name: lintx/temporal-server
-
-extends: [./recommended.yaml, ./testx.yaml, ./workflow.yaml]
