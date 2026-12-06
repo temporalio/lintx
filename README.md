@@ -15,7 +15,6 @@ Each top-level package is one analyzer, named after the package.
 
 ## Rule packages
 
-
 A rule package exports `var Analyzers []*analysis.Analyzer`, one analyzer per rule. `go doc` on the package lists the rules with their summaries, and an analyzer's `Doc` field says what it flags and cites its source. Rules reflect their sources and sometimes disagree with each other, so enable the ones that fit your project.
 
 | Package | Rules | From |
