@@ -16,19 +16,24 @@ go install github.com/temporalio/onelint@latest
 onelint init
 ```
 
-### Start with a preset
+### Presets
 
-Add the Go preset to your configuration.
+Pick one preset in `extends`. `standard` includes `go`, and `strict`
+includes both `standard` and `go`.
 
 ```yaml
 sources:
   lintx: github.com/temporalio/lintx@<version>
-extends: [lintx/presets/go]
+extends: [lintx/presets/standard]
 ```
 
 - `lintx/go` enables selected golangci-lint checks, errortype, and checks from
-  `googlestyle`, `repoconventions`, and `workflowcheck`. It enables the
-  `gci` and `gofumpt` formatters.
+  `googlestyle`, `repoconventions`, and `workflowcheck`, plus the `gci`
+  and `gofumpt` formatters.
+- `lintx/standard` adds tool adapters for applicable files and time-skipping
+  checks for Temporal code.
+- `lintx/strict` is reserved for the strictest set. It adds nothing to
+  `standard` yet.
 - `lintx/nilaway` runs the upstream NilAway analyzer with its default settings.
   To opt in, add `lintx/presets/nilaway` to `extends`. On an existing codebase,
   use onelint's `new-only` setting to report new findings.

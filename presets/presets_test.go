@@ -24,7 +24,14 @@ func TestPresets(t *testing.T) {
 func (s *presetsSuite) TestDefinitions() {
 	paths, err := filepath.Glob("*.yaml")
 	s.NoError(err)
-	s.NotEmpty(paths, "no preset YAML files found")
+	layers := map[string][]string{
+		"go.yaml":       nil,
+		"standard.yaml": {"./go.yaml"},
+		"strict.yaml":   {"./standard.yaml"},
+	}
+	for presetPath := range layers {
+		s.Require().Contains(paths, presetPath)
+	}
 
 	var mu sync.Mutex
 	names := make(map[string]string)
@@ -36,14 +43,8 @@ func (s *presetsSuite) TestDefinitions() {
 				Name       string        `yaml:"name"`
 				Extends    []string      `yaml:"extends"`
 				Sources    yaml.MapSlice `yaml:"sources"`
-				Formatters struct {
-					GolangCI yaml.MapSlice `yaml:"golangci-lint"`
-				} `yaml:"formatters"`
-				Linters struct {
-					GolangCI struct {
-						Checks yaml.MapSlice `yaml:"checks"`
-					} `yaml:"golangci-lint"`
-				} `yaml:"linters"`
+				Formatters yaml.MapSlice `yaml:"formatters"`
+				Linters    yaml.MapSlice `yaml:"linters"`
 			}
 			s.Require().NoError(yaml.UnmarshalWithOptions(data, &preset, yaml.UseOrderedMap()))
 
@@ -55,6 +56,9 @@ func (s *presetsSuite) TestDefinitions() {
 			}
 			mu.Unlock()
 			s.False(exists, "preset name %q also used by %s", preset.Name, previous)
+			if extends, layered := layers[presetPath]; layered {
+				s.Equal(extends, preset.Extends)
+			}
 
 			for _, target := range preset.Extends {
 				info, err := os.Stat(filepath.Join(filepath.Dir(presetPath), target))
@@ -63,8 +67,12 @@ func (s *presetsSuite) TestDefinitions() {
 			}
 
 			s.requireSortedKeys("sources", preset.Sources)
-			s.requireSortedKeys("formatters.golangci-lint", preset.Formatters.GolangCI)
-			checks := preset.Linters.GolangCI.Checks
+			s.requireSortedKeys("formatters", preset.Formatters)
+			s.requireSortedKeys("linters", preset.Linters)
+			formatters, _ := preset.Formatters.ToMap()["golangci-lint"].(yaml.MapSlice)
+			s.requireSortedKeys("formatters.golangci-lint", formatters)
+			golangci, _ := preset.Linters.ToMap()["golangci-lint"].(yaml.MapSlice)
+			checks, _ := golangci.ToMap()["checks"].(yaml.MapSlice)
 			s.requireSortedKeys("linters.golangci-lint.checks", checks)
 			sources := preset.Sources.ToMap()
 			for _, check := range checks {
@@ -101,9 +109,6 @@ func (s *presetsSuite) requirePackageAnalyzers(key, pkg string, value any) {
 	s.Require().True(ok, "%s must define an analyzers mapping", key)
 	s.requireSortedKeys(key+".analyzers", analyzers)
 	for _, entry := range analyzers {
-		if entry.Value == false {
-			continue
-		}
 		name := entry.Key.(string)
 		exported := false
 		for _, analyzer := range analyzerregistry.ByPackage[pkg] {

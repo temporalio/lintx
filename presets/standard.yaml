@@ -1,0 +1,25 @@
+name: lintx/standard
+extends: [./go.yaml]
+
+sources:
+  lintx: github.com/temporalio/lintx
+
+# Each adapter runs only when applicable files are present.
+formatters:
+  lintx/buf-format: true
+  lintx/shfmt: true
+
+linters:
+  golangci-lint:
+    checks:
+      lintx/repoconventions:
+        analyzers:
+          historical_offset: true
+          skipped_duration_once: true
+          time_domain_mixing: true
+  lintx/actionlint: true
+  lintx/buf-lint: true
+  lintx/hadolint: true
+  lintx/shellcheck: true
+  onelint/tools/gofix: true
+  onelint/tools/gomodtidy: true
