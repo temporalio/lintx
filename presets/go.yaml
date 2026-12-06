@@ -1,0 +1,107 @@
+name: lintx/go
+
+sources:
+  lintx: github.com/temporalio/lintx
+
+formatters:
+  golangci-lint:
+    gci:
+      # Group standard-library imports before other imports.
+      settings:
+        sections: [standard, default]
+    gofumpt: true
+
+linters:
+  golangci-lint:
+    checks:
+      # List each linter so a golangci-lint upgrade cannot change the set.
+      durationcheck: true
+      errcheck: true
+      exhaustive:
+        settings:
+          # A default case counts as handling the remaining values.
+          default-signifies-exhaustive: true
+      gocheckcompilerdirectives: true
+      godox:
+        settings:
+          keywords: [FIXME]
+      govet:
+        settings:
+          disable: [fieldalignment]
+      ineffassign: true
+      iotamixing: true
+      lintx/errortype:
+        analyzers:
+          errortype: true
+      lintx/nilaway:
+        analyzers:
+          # Keep nilaway off until it is scoped.
+          nilaway: false
+      nilerr: true
+      revive:
+        exclude:
+          # Subtests make test functions look complex.
+          - path: "*_test.go"
+            text: "(cyclomatic|cognitive)"
+          # Dot imports and unchecked type assertions are fine in tests.
+          - path: "*_test.go"
+            text: "(dot-imports|unchecked-type-assertion)"
+        settings:
+          confidence: 0.8
+          enable-all-rules: true
+          rules:
+            - {name: add-constant, disabled: true}
+            - {name: argument-limit, disabled: true}
+            - {name: bare-return, disabled: true}
+            - {name: banned-characters, disabled: true}
+            - {name: bool-literal-in-expr, disabled: true}
+            - {name: confusing-naming, disabled: true}
+            - {name: empty-block, disabled: true}
+            - {name: empty-lines, disabled: true}
+            - {name: error-naming, disabled: true}
+            - {name: errorf, disabled: true}
+            - {name: exported, disabled: true}
+            - {name: file-header, disabled: true}
+            - {name: flag-parameter, disabled: true}
+            - {name: function-length, disabled: true}
+            - {name: imports-blocklist, disabled: true}
+            - {name: increment-decrement, disabled: true}
+            - {name: line-length-limit, disabled: true}
+            - {name: max-public-structs, disabled: true}
+            - {name: nested-structs, disabled: true}
+            - {name: package-comments, disabled: true}
+            - {name: range-val-in-closure, disabled: true}
+            - {name: string-format, disabled: true}
+            - {name: unexported-naming, disabled: true}
+            - {name: unexported-return, disabled: true}
+            - {name: unnecessary-stmt, disabled: true}
+            - {name: unused-parameter, disabled: true}
+            - {name: unused-receiver, disabled: true}
+            - {name: use-any, disabled: true}
+            - {name: var-naming, disabled: true}
+            - {name: cognitive-complexity, arguments: [25]}
+            - {name: cyclomatic, arguments: [25]}
+            - {name: function-result-limit, arguments: [5]}
+            - {name: unhandled-error, arguments: ["fmt.*", "bytes.Buffer.*", "strings.Builder.*"]}
+          severity: error
+      staticcheck:
+        exclude:
+          # Test names may use underscores.
+          - path: "*_test.go"
+            text: 'ST1003: should not use underscores in Go names; (func|method) '
+        settings:
+          # ST1000 asks for a comment on every package.
+          checks: [all, -ST1000]
+      testifylint: true
+      unused: true
+
+      # Pending lintx PR #3.
+      # lintx/googlestyle:
+      #   analyzers:
+      #     channel_direction: true
+      #     errorf_wrap_last: true
+      #     format_quote_verb: true
+      #     generic_package_name: true
+      # lintx/repoconventions:
+      #   analyzers:
+      #     signature_layout: true

@@ -1,0 +1,11 @@
+name: lintx/workflow
+
+sources:
+  lintx: github.com/temporalio/lintx
+
+linters:
+  golangci-lint:
+    checks:
+      lintx/workflowcheck:
+        analyzers:
+          workflowcheck: true

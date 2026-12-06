@@ -1,0 +1,14 @@
+name: lintx/deny-imports
+
+linters:
+  golangci-lint:
+    checks:
+      depguard:
+        settings:
+          rules:
+            # Use a separate rule so the repository's main rule is unaffected.
+            onelint:
+              list-mode: lax
+              deny:
+                - pkg: github.com/pborman/uuid
+                  desc: use github.com/google/uuid instead

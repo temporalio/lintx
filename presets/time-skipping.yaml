@@ -1,0 +1,14 @@
+name: lintx/time-skipping
+
+# Pending lintx PR #3.
+# sources:
+#   lintx: github.com/temporalio/lintx
+#
+# linters:
+#   golangci-lint:
+#     checks:
+#       lintx/repoconventions:
+#         analyzers:
+#           historical_offset: true
+#           skipped_duration_once: true
+#           time_domain_mixing: true
