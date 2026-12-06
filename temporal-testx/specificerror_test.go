@@ -1,9 +1,9 @@
-package specificerror_test
+package temporaltestx_test
 
 import (
 	"testing"
 
-	"github.com/temporalio/lintx/specificerror"
+	"github.com/temporalio/lintx/temporal-testx"
 	"go.temporal.io/testx/parallelsuite"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
@@ -17,5 +17,5 @@ func TestSpecificError(t *testing.T) {
 }
 
 func (s *specificerrorSuite) TestRejections() {
-	analysistest.Run(s.T(), analysistest.TestData(), specificerror.Analyzer, "rejections")
+	analysistest.Run(s.T(), analysistest.TestData(), temporaltestx.Analyzers[0], "temporal-testx/rejections")
 }

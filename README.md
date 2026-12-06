@@ -20,7 +20,12 @@ linters:
       lintx/googlestyle:
         analyzers:
           errorf_wrap_last: true
+      lintx/repoconventions:
+        analyzers:
           signature_layout: true
+      lintx/temporal-testx:
+        analyzers:
+          specificerror: true
       lintx/dircycles:
         analyzers:
           dircycles: true

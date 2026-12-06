@@ -1,9 +1,4 @@
-// Package specificerror reports tests that assert only that a rejection happened.
-// A test whose only checks on an error are Error, NotNil or NotEmpty passes for
-// any rejection, including the wrong one. The analyzer treats other uses of the
-// same value as evidence that the test checks it, except for presence and size checks
-// such as NoError, Nil, Empty and Len.
-package specificerror
+package temporaltestx
 
 import (
 	"go/ast"
@@ -26,11 +21,14 @@ var (
 	presenceAssertions = map[string]bool{"NoError": true, "Nil": true, "Empty": true, "Len": true}
 )
 
-// Analyzer reports rejection results asserted only for presence.
-var Analyzer = &analysis.Analyzer{
-	Name: "specificerror",
-	Doc:  "report tests that only assert the presence of an error",
-	Run:  run,
+// Analyzers are the package's analyzers.
+var Analyzers = []*analysis.Analyzer{
+	{
+		// The specificerror analyzer reports rejection results asserted only for presence.
+		Name: "specificerror",
+		Doc:  "report tests that only assert the presence of an error",
+		Run:  run,
+	},
 }
 
 // assertion is a presence-only assertion call and the result it checks.
