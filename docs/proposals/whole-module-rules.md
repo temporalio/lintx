@@ -100,9 +100,10 @@ change list, and the adapter skips it.
   `install` hint names the version, and `lintx-module` reports its own
   version in its output.
 - Existing violations: onelint's `new-only` setting filters golangci-lint
-  findings only. Every adapter finding in an owned file is reported. A
-  repository with old violations would see all of them on every run. onelint
-  could apply `new-only` to adapter findings too.
+  findings only, and every adapter finding in an owned file is reported.
+  [onelint#16](https://github.com/temporalio/onelint/pull/16) lets an
+  adapter entry opt in with `new-only: true`. The changed-files adapter
+  judges only changes and needs no opt-in.
 - Triggers: in a changed-only run, a `go-module`
   adapter runs when a `.go` file, `go.mod` or `go.sum` changed. A change to
   `mise.toml` alone, which `generate-pinned` reads, skips it.
