@@ -2,9 +2,9 @@ spec = {
     "api": 1,
     "name": "buf-lint",
     "phase": "lint",
-    "scope": "module",
     "files": ["**/*.proto"],
     "requires": ["buf.yaml", "buf.work.yaml"],
+    "scope": "module",
     # Buf reads its own config. Pass repeated --path or an alternate --config in args.
     "options": {"args": {"type": "string-list", "default": [], "doc": "Extra command-line arguments."}},
     "findings": {"blocking": {
@@ -36,45 +36,34 @@ def _has_parent(dir, dirs):
     return False
 
 def _run(root, prefix, args):
-    dir = path.rel(path.join(".", prefix), root)
-    if dir == None:
-        dir = root
-    cmd = command(["buf"] + args, dir = path.native(dir) if dir != "." else "")
-    qualifier = "(" + dir + ")" if dir != "." else ""
-    return run(cmd, qualifier = qualifier, dir = path.native(dir), report = "stdout", exits = [100])
-
+    dir = path.native(path.rel(path.join(".", prefix), root))
+    cmd = command(["buf"] + args, dir = dir)
+    return run(cmd, qualifier = "(" + dir + ")" if dir != "." else "", report = "stdout", exits = [100], needs_findings = True)
 
 def commands(mode, config, target):
-    if mode == "fix":
-        return []
     protos = target.match(spec["files"], source = "repo", rooted = True)
-    changed = target.changed_repo != None
-    if changed:
+    changes = None
+    if target.changed_repo != None:
         # Any remaining proto can import a deleted file, even if it was excluded.
         protos += target.match(spec["files"], source = "listed")
         changes = target.match(spec["files"], source = "changed_paths", rooted = True)
-    roots = [root for root in _roots(target) if _has_file(root, protos) and (not changed or _has_file(root, changes))]
+    roots = [root for root in _roots(target) if _has_file(root, protos) and (changes == None or _has_file(root, changes))]
     if not roots:
         return []
     args = ["lint"] + config.options.args + ["--error-format=json"]
     return [_run(root, target.repo_prefix, args) for root in roots]
 
-def findings(stdout, stderr, output):
-    # Buf emits one object per line. Preserve the report line on decode errors.
+def findings(stdout, stderr, output, config):
+    # Buf emits one object per line.
     out = []
-    for index, line in enumerate(stdout.split("\n")):
-        line = line.strip()
-        if not line:
-            continue
-        item = json.decode(line, default = False)
-        if item != None and type(item) != "dict":
-            fail("reading buf lint output, line %d: expected a JSON object" % (index + 1))
-        fields = {key: value for key, value in (item or {}).items() if value != None}
+    for item in json_stream(stdout):
+        if type(item) != "dict":
+            fail("reading buf lint output: expected a JSON object")
         out.append(finding(
-            file = fields.get("path", ""),
-            line = fields.get("start_line", 0),
-            col = fields.get("start_column", 0),
-            rule = fields.get("type", ""),
-            message = fields.get("message", ""),
+            file = item.get("path", ""),
+            line = item.get("start_line", 0),
+            col = item.get("start_column", 0),
+            rule = item.get("type", ""),
+            message = item.get("message", ""),
         ))
     return out

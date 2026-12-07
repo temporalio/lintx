@@ -117,6 +117,9 @@ unused. If the other linter reports nothing on that line, name the lintx rule.
 Enable adapters directly under `formatters` or `linters`. Install the tools
 they run on `PATH`.
 
+An adapter runs on the onelint host, so a lintx release needs the onelint
+version named in its release notes.
+
 ```yaml
 formatters:
   lintx/shfmt: true
