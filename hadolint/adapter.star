@@ -19,13 +19,14 @@ def commands(mode, config, target):
     if not files:
         return []
     threshold = config.options.threshold
+
     # Hadolint still prints every level. Match its exit status to the filter below.
     flags = ["--failure-threshold=" + threshold] if threshold != "style" else []
     args = config.options.args + flags + ["--format=json"]
     cmd = command(["hadolint"] + args, files = files)
+
     # Invalid configuration can also exit 1.
     return [run(cmd, report = "stdout", exits = [1], needs_findings = True)]
-
 
 def findings(stdout, stderr, output, config):
     # Each batch emits a separate JSON array on the same stdout stream.

@@ -54,6 +54,7 @@ def commands(mode, config, target):
     for root in sorted(flags):
         dir = path.native(path.rel(path.join(".", target.repo_prefix), root))
         cmd = command(["buf"] + base, files = flags[root], dir = dir)
+
         # In check mode, a proto compile error exits 100 like a difference and is reported as a finding.
         out.append(run(cmd, qualifier = "(" + dir + ")" if dir != "." else "", exits = [_ISSUES_EXIT]))
     return out

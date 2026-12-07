@@ -17,12 +17,14 @@ def commands(mode, config, target):
     flags = ["-config-file=" + config.file] if config.file else []
     args = config.options.args + flags + ["-format={{json .}}"]
     cmd = command(["actionlint"] + args, files = files)
+
     # Exit 1 means problems were printed. Exits 2 and 3 indicate usage and fatal errors,
     # including invalid configuration.
     return [run(cmd, report = "stdout", exits = [1], needs_findings = True)]
 
 def findings(stdout, stderr, output, config):
     out = []
+
     # Each command batch writes its own JSON array or null.
     for report in json_stream(stdout):
         if report != None and type(report) != "list":
