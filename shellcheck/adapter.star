@@ -42,6 +42,7 @@ def commands(mode, config, target):
 
 def findings(stdout, stderr, output, config):
     out = []
+
     # Each command batch emits its own json1 object.
     for report in json_stream(stdout):
         if report == None:
