@@ -3,6 +3,8 @@ name: lintx/go
 sources:
   errortype: fillmore-labs.com/errortype@v0.0.7
   lintx: github.com/temporalio/lintx
+  # Pinned to the commit that added the analyzer package, until workflowcheck releases it.
+  workflowcheck: go.temporal.io/sdk/contrib/tools/workflowcheck@v0.6.1-0.20261207193001-420b55e54cd6
 
 formatters:
   golangci-lint:
@@ -126,3 +128,7 @@ linters:
           # parallelsuite passes extra arguments to Test methods.
           disable: [suite-method-signature]
       unused: true
+      workflowcheck/analyzer:
+        settings:
+          # Put the call chain on one line.
+          single-line: true

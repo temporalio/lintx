@@ -46,6 +46,7 @@ func enumerateAnalyzers() (inventory analyzerInventory, err error) {
 		return inventory, fmt.Errorf("discovering analyzer packages: %w", err)
 	}
 	packages["fillmore-labs.com/errortype/analyzer"] = analyzerExports{single: true}
+	packages["go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer"] = analyzerExports{single: true}
 	packages["go.uber.org/nilaway"] = analyzerExports{single: true}
 
 	dir, err := os.MkdirTemp(".", ".analyzer-enumeration-")

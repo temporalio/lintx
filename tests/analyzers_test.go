@@ -12,7 +12,7 @@ import (
 )
 
 // Update this total deliberately when adding or removing a rule.
-const expectedAnalyzerCount = 187
+const expectedAnalyzerCount = 188
 
 type analyzerExportsSuite struct {
 	parallelsuite.Suite[*analyzerExportsSuite]
