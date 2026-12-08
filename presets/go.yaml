@@ -129,6 +129,8 @@ linters:
           disable: [suite-method-signature]
       unused: true
       workflowcheck/analyzer:
-        settings:
-          # Put the call chain on one line.
-          single-line: true
+        analyzers:
+          workflowcheck:
+            settings:
+              # Put the call chain on one line.
+              single-line: true

@@ -1,0 +1,5 @@
+[
+  {"name": "check Starlark files", "target": {"repo": ["example.star", "README.md"]}, "expect_commands": [{"name": "buildifier", "command": {"name": "buildifier", "args": ["-type=bzl", "-config=off", "-mode=check", "--", "example.star"]}, "parse_output": true, "issue_exits": [4]}]},
+  {"name": "format Starlark files", "mode": "fix", "target": {"repo": ["example.star"]}, "expect_commands": [{"name": "buildifier", "command": {"name": "buildifier", "args": ["-type=bzl", "-config=off", "-mode=fix", "--", "example.star"]}}]},
+  {"name": "read stderr", "stderr": "example.star # reformat\n", "expect_findings": [{"file": "example.star", "message": "File needs reformatting."}]}
+]
