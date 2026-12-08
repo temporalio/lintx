@@ -10,6 +10,7 @@ sources:
 # Each adapter runs only when applicable files are present.
 formatters:
   lintx/buf-format: true
+  lintx/buildifier: true
   lintx/shfmt: true
 
 linters:
