@@ -22,6 +22,8 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 go.temporal.io/sdk/contrib/tools/workflowcheck v0.6.1-0.20261206215017-5f14bb8058fa h1:H2w0/NY5izCN8Jfc7Ka3gGaDuhm45vivyJhP+/jnZvM=
 go.temporal.io/sdk/contrib/tools/workflowcheck v0.6.1-0.20261206215017-5f14bb8058fa/go.mod h1:IXNxYCJqUhAvnimTnVgftwSwMJFTy/8VSzU9rOm0eCM=
+go.temporal.io/sdk/contrib/tools/workflowcheck v0.6.1-0.20261207193001-420b55e54cd6 h1:GUrYhKbET4j/QbQTLOY+Uz4+rD0j2PKRWQikbABYzB0=
+go.temporal.io/sdk/contrib/tools/workflowcheck v0.6.1-0.20261207193001-420b55e54cd6/go.mod h1:IXNxYCJqUhAvnimTnVgftwSwMJFTy/8VSzU9rOm0eCM=
 go.temporal.io/testx v0.0.0-20261206073458-c973d3f23eac h1:kt3OHyQ/xjuYnkT4LSlj40AgiTBApKfLPVS7zalV/6w=
 go.temporal.io/testx v0.0.0-20261206073458-c973d3f23eac/go.mod h1:/eosUJt1CxKU6kZINMLzrvi9orUwcZpAE2hrGIAUknA=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
