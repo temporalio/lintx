@@ -3,70 +3,45 @@ spec = {
     "api": 1,
     "name": "buf-format",
     "phase": "format",
+    "scope": "module",
     "files": ["**/*.proto"],
     "requires": ["buf.yaml", "buf.work.yaml"],
-    "scope": "module",
-    "options": {"args": {"type": "string-list", "default": [], "doc": "Extra command-line arguments."}},
+    "settings": {"args": {"type": "args", "reserved": {
+        flag: "onelint controls buf format output"
+        for flag in ("w", "d", "o", "write", "diff", "output", "exit-code")
+    }}},
 }
 
 _CONFIG_GLOBS = ["**/buf.yaml", "**/buf.work.yaml"]
 _ISSUES_EXIT = 100  # Buf's exit code for formatting differences.
 
-def _top_level_dirs(configs):
-    # Ancestors sort before descendants. Only look up whole path components
-    # so directories like "api" and "api2" are independent.
-    dirs = sorted({path.dir(f): True for f in configs}.keys())
-    roots = {}
-    for d in dirs:
-        if _root(roots, d) == None:
-            roots[d] = True
-    return roots
-
-def _root(roots, file):
-    return ([root for root in roots if root == file or path.within(root, file)] + [None])[0]
-
-def _workspace_flags(target):
+def _workspace_files(target):
     # Git's inventory supplies configs excluded from the selection, including
     # ancestor workspaces above the working directory.
-    configs = target.match(_CONFIG_GLOBS, source = "listed")
-    configs += target.match(_CONFIG_GLOBS, source = "repo", rooted = True)
-    roots = _top_level_dirs(configs)
-    active = {}
-    for f in target.match(spec["files"], source = "repo", rooted = True):
-        root = _root(roots, f)
-        if root != None:
-            active[root] = True
+    configs = target.match(_CONFIG_GLOBS, inventory = "listed") + target.match(_CONFIG_GLOBS, inventory = "repo")
+    roots = path.outermost([path.dir(file) for file in configs])
+    files = {}
 
     # Discovery uses the full selection, while --path follows the changed
     # scope and keeps the order in which the target lists the files.
-    flags = {}
-    for f in target.match(spec["files"], rooted = True):
-        root = _root(active, f)
-        if root != None:
-            rel = f if root == "." else f[len(root) + 1:]
-            flags.setdefault(root, []).append("--path=" + path.native(rel))
-    return flags
+    for file in target.match(spec["files"]):
+        for root in roots:
+            if path.within(root, file):
+                files.setdefault(root, []).append(file)
+                break
+    return files
 
-def commands(mode, config, target):
-    flags = _workspace_flags(target)
-    base = ["format"] + config.options.args + (["-w"] if mode == "fix" else ["-d", "--exit-code"])
-    out = []
-    for root in sorted(flags):
-        dir = path.native(path.rel(path.join(".", target.repo_prefix), root))
-        cmd = command(["buf"] + base, files = flags[root], dir = dir)
+def check(settings, target):
+    # A compile error exits 100 like a formatting difference.
+    return [run(cmd, issue_exits = [_ISSUES_EXIT]) for cmd in _commands(settings, target, ["-d", "--exit-code"])]
 
-        # In check mode, a proto compile error exits 100 like a difference and is reported as a finding.
-        out.append(run(cmd, qualifier = "(" + dir + ")" if dir != "." else "", exits = [_ISSUES_EXIT]))
-    return out
+def fix(settings, target):
+    return [run(cmd) for cmd in _commands(settings, target, ["-w"])]
 
-def findings(stdout, stderr, output, config):
-    return []
-
-def validate(config):
-    out = []
-    for i, arg in enumerate(config.options.args):
-        flag = arg.split("=", 1)[0]
-        short = flag[1:2] if flag.startswith("-") and not flag.startswith("--") else ""
-        if short in ("w", "d", "o") or flag in ("--write", "--diff", "--output", "--exit-code"):
-            out.append(error(path = "settings.args[%d]" % i, message = "onelint controls buf format output"))
-    return out
+def _commands(settings, target, flags):
+    files = _workspace_files(target)
+    args = ["buf", "format"] + settings.args + flags
+    return [
+        command(args, files = files[root], file_flag = "--path", dir = root)
+        for root in sorted(files)
+    ]

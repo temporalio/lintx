@@ -1,6 +1,6 @@
 ONELINT ?= onelint
 
-.PHONY: test validate
+.PHONY: test validate test-adapters
 
 test:
 	go test -race -shuffle=on ./...
@@ -9,3 +9,7 @@ test:
 validate:
 	@command -v "$(ONELINT)" >/dev/null || { echo "Cannot find $(ONELINT). Put a development build of onelint on PATH or set ONELINT to its path." >&2; exit 1; }
 	"$(ONELINT)" --config .onelint.validation.yml config
+
+test-adapters:
+	@command -v "$(ONELINT)" >/dev/null || { echo "Cannot find $(ONELINT). Put a development build of onelint on PATH or set ONELINT to its path." >&2; exit 1; }
+	@for dir in */adapter.star; do "$(ONELINT)" adapter test "$$(dirname "$$dir")" || exit 1; done

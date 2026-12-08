@@ -193,6 +193,10 @@ Run `make validate` with a development build of onelint to check that every
 preset and adapter loads. The command prints the resolved source names and
 adapter phases. It does not build analyzers.
 
+Run `make test-adapters` to run each adapter's golden cases in its `testdata/`
+directory with `onelint adapter test`. The cases feed recorded tool output to
+the adapter, so they need no installed tools.
+
 ### Release
 
 Use a `v1.N.0` tag for a minor release. Run the Release workflow from the
