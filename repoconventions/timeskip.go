@@ -488,12 +488,12 @@ func (l applicationList) net() int {
 	return cmp.Compare(sum, 0)
 }
 
-// applications returns where node applies the offset, outside function
+// applications groups where node applies the offset by value, outside function
 // literals: each use of one of the offsets as an operand of +, -, += or
 // -=, or negated, and each call of a conversion, each with the direction
 // it moves the value. Setting, storing or reading the offset is not
 // applying it.
-func (s timeSettings) applications(node ast.Node) applicationList {
+func (s timeSettings) applications(node ast.Node) []applicationList {
 	finder := applicationFinder{settings: s}
 	finder.walk(node, 1)
 	return finder.found
@@ -502,7 +502,7 @@ func (s timeSettings) applications(node ast.Node) applicationList {
 // applicationFinder collects the applications of the offset.
 type applicationFinder struct {
 	settings timeSettings
-	found    applicationList
+	found    []applicationList
 }
 
 // walk collects the applications in node, whose value moves by sign.
@@ -511,12 +511,40 @@ func (f *applicationFinder) walk(node ast.Node, sign int) {
 		if _, ok := node.(*ast.FuncLit); ok {
 			return false
 		}
-		if _, ok := f.settings.appliedOperands(node); !ok {
-			return true
+		if _, ok := f.settings.appliedOperands(node); ok {
+			f.found = append(f.found, f.value(node, sign))
+			return false
 		}
-		f.found = append(f.found, f.value(node, sign)...)
-		return false
+		if call, ok := node.(*ast.CallExpr); ok && len(call.Args) == 1 {
+			if selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && selector.Sel.Name == "Add" {
+				f.walkAdd(selector.X, call.Args[0], sign)
+				return false
+			}
+		}
+		return true
 	})
+}
+
+func (f *applicationFinder) walkAdd(receiver, arg ast.Expr, sign int) {
+	var combined applicationList
+	for _, expr := range []ast.Expr{receiver, arg} {
+		inner := applicationFinder{settings: f.settings}
+		inner.walk(expr, sign)
+		combined = append(combined, f.takeStrongest(inner.found)...)
+	}
+	if len(combined) > 0 {
+		f.found = append(f.found, combined)
+	}
+}
+
+func (f *applicationFinder) takeStrongest(values []applicationList) applicationList {
+	if len(values) == 0 {
+		return nil
+	}
+	index := strongestApplication(values)
+	f.found = append(f.found, values[:index]...)
+	f.found = append(f.found, values[index+1:]...)
+	return values[index]
 }
 
 // value returns the applications of the offset to the one value an
@@ -528,6 +556,9 @@ func (f *applicationFinder) walk(node ast.Node, sign int) {
 // often as it names it.
 func (f *applicationFinder) value(node ast.Node, sign int) applicationList {
 	operands, _ := f.settings.appliedOperands(node)
+	if binary, ok := node.(*ast.BinaryExpr); ok {
+		operands = appendAdditiveTerms(nil, binary, 1)
+	}
 	var terms applicationList
 	if converted := f.settings.conversionSign(node); converted != 0 {
 		terms = append(terms, application{node: calleeNode(node.(*ast.CallExpr)), sign: sign * converted})
@@ -540,13 +571,32 @@ func (f *applicationFinder) value(node ast.Node, sign int) applicationList {
 		}
 		inner := applicationFinder{settings: f.settings}
 		inner.walk(operand.expr, sign*operand.sign)
-		if inner.found.weight() > most.weight() {
-			most = inner.found
+		if candidate := f.takeStrongest(inner.found); candidate.weight() > most.weight() {
+			most = candidate
 		}
 	}
 	found := append(terms, most...)
 	slices.SortFunc(found, func(a, b application) int { return cmp.Compare(a.node.Pos(), b.node.Pos()) })
 	return found
+}
+
+func strongestApplication(values []applicationList) int {
+	strongest := 0
+	for i := 1; i < len(values); i++ {
+		if values[i].weight() > values[strongest].weight() {
+			strongest = i
+		}
+	}
+	return strongest
+}
+
+func appendAdditiveTerms(terms []operand, expr ast.Expr, sign int) []operand {
+	binary, ok := ast.Unparen(expr).(*ast.BinaryExpr)
+	if !ok || (binary.Op != token.ADD && binary.Op != token.SUB) {
+		return append(terms, operand{expr: expr, sign: sign})
+	}
+	terms = appendAdditiveTerms(terms, binary.X, sign)
+	return appendAdditiveTerms(terms, binary.Y, sign*tokenSign(binary.Op))
 }
 
 // calleeNode returns the name a call calls, or its function expression.
@@ -673,7 +723,7 @@ func skippedOnce(settings timeSettings) *analysis.Analyzer {
 // checkStatements checks the statements in order, with adjusted holding
 // the variables already adjusted. The branches of an if, switch or select
 // each start from what the statements before them adjusted, as only one of
-// them runs, and the statements after them see what any branch adjusted.
+// them runs, and the statements after them see what any continuing branch adjusted.
 func (s timeSettings) checkStatements(pass *analysis.Pass, statements []ast.Stmt, adjusted map[types.Object]int) {
 	for _, statement := range statements {
 		s.checkStatement(pass, statement, adjusted)
@@ -706,11 +756,11 @@ func (s timeSettings) checkStatement(pass *analysis.Pass, statement ast.Stmt, ad
 		if statement.Tag != nil {
 			s.checkSkipped(pass, statement.Tag, adjusted)
 		}
-		s.checkBranches(pass, statement.Body.List, adjusted)
+		s.checkBranches(pass, switchBranches(statement.Body.List), adjusted)
 	case *ast.TypeSwitchStmt:
 		s.checkOptional(pass, statement.Init, adjusted)
 		s.checkStatement(pass, statement.Assign, adjusted)
-		s.checkBranches(pass, statement.Body.List, adjusted)
+		s.checkBranches(pass, switchBranches(statement.Body.List), adjusted)
 	case *ast.SelectStmt:
 		s.checkBranches(pass, statement.Body.List, adjusted)
 	case *ast.CaseClause:
@@ -734,19 +784,53 @@ func (s timeSettings) checkOptional(pass *analysis.Pass, statement ast.Stmt, adj
 	}
 }
 
-// checkBranches checks each branch from a copy of adjusted, then adds to
-// adjusted what any branch adjusted.
+// checkBranches checks each branch from a copy of adjusted, then records
+// the adjustments that reach the statements after the branches.
 func (s timeSettings) checkBranches(pass *analysis.Pass, branches []ast.Stmt, adjusted map[types.Object]int) {
-	after := maps.Clone(adjusted)
+	after := make(map[types.Object]int)
+	if slices.Contains(branches, nil) {
+		maps.Copy(after, adjusted)
+	}
 	for _, branch := range branches {
 		if branch == nil {
 			continue
 		}
 		own := maps.Clone(adjusted)
 		s.checkStatement(pass, branch, own)
-		maps.Copy(after, own)
+		if !endsInReturn(branch) {
+			maps.Copy(after, own)
+		}
 	}
+	clear(adjusted)
 	maps.Copy(adjusted, after)
+}
+
+func switchBranches(cases []ast.Stmt) []ast.Stmt {
+	for _, stmt := range cases {
+		if len(stmt.(*ast.CaseClause).List) == 0 {
+			return cases
+		}
+	}
+	return append(slices.Clone(cases), nil)
+}
+
+func endsInReturn(stmt ast.Stmt) bool {
+	var statements []ast.Stmt
+	switch stmt := stmt.(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.BlockStmt:
+		statements = stmt.List
+	case *ast.CaseClause:
+		statements = stmt.Body
+	case *ast.CommClause:
+		statements = stmt.Body
+	case *ast.IfStmt:
+		return endsInReturn(stmt.Body) && endsInReturn(stmt.Else)
+	case *ast.LabeledStmt:
+		return endsInReturn(stmt.Stmt)
+	}
+	return len(statements) > 0 && endsInReturn(statements[len(statements)-1])
 }
 
 // checkSkipped reports a unit that applies the offset twice in one
@@ -755,35 +839,64 @@ func (s timeSettings) checkBranches(pass *analysis.Pass, branches []ast.Stmt, ad
 // function adjusted to that direction. It records which variables the unit
 // adjusts and which it starts afresh.
 func (s timeSettings) checkSkipped(pass *analysis.Pass, unit ast.Node, adjusted map[types.Object]int) {
-	found := s.applications(unit)
-	if twice := found.twice(); twice != nil {
-		pass.Reportf(twice.Pos(), "the skipped duration is applied twice in one expression")
-	}
 	assign, ok := unit.(*ast.AssignStmt)
 	if !ok {
+		s.checkApplications(pass, unit)
 		return
 	}
 	compound := assign.Tok == token.ADD_ASSIGN || assign.Tok == token.SUB_ASSIGN
-	direction := found.net()
+	if compound || len(assign.Lhs) != len(assign.Rhs) {
+		direction := s.checkApplications(pass, assign)
+		for _, target := range assign.Lhs {
+			checkAssignedValue(pass, target, assign.Rhs, direction, compound, adjusted, adjusted)
+		}
+		return
+	}
 	for _, target := range assign.Lhs {
-		ident, ok := ast.Unparen(target).(*ast.Ident)
-		if !ok || isBlank(ident) {
-			continue
+		s.checkApplications(pass, target)
+	}
+	// Each right-hand side reads the state before a parallel assignment.
+	before := adjusted
+	if len(assign.Lhs) > 1 {
+		before = maps.Clone(adjusted)
+	}
+	for i, lhs := range assign.Lhs {
+		direction := s.checkApplications(pass, assign.Rhs[i])
+		checkAssignedValue(pass, lhs, assign.Rhs[i:i+1], direction, false, before, adjusted)
+	}
+}
+
+func (s timeSettings) checkApplications(pass *analysis.Pass, unit ast.Node) int {
+	values := s.applications(unit)
+	for _, found := range values {
+		if twice := found.twice(); twice != nil {
+			pass.Reportf(twice.Pos(), "the skipped duration is applied twice in one expression")
 		}
-		object := pass.TypesInfo.ObjectOf(ident)
-		if object == nil {
-			continue
+	}
+	if len(values) == 0 {
+		return 0
+	}
+	return values[strongestApplication(values)].net()
+}
+
+func checkAssignedValue(pass *analysis.Pass, target ast.Expr, rhs []ast.Expr, direction int, compound bool, before, adjusted map[types.Object]int) {
+	ident, ok := ast.Unparen(target).(*ast.Ident)
+	if !ok || isBlank(ident) {
+		return
+	}
+	object := pass.TypesInfo.ObjectOf(ident)
+	if object == nil {
+		return
+	}
+	derived := compound || usesObject(pass.TypesInfo, rhs, object)
+	switch {
+	case direction != 0:
+		if derived && before[object] == direction {
+			pass.Reportf(ident.Pos(), "%s already had the skipped duration applied", ident.Name)
 		}
-		derived := compound || usesObject(pass.TypesInfo, assign.Rhs, object)
-		switch {
-		case direction != 0:
-			if derived && adjusted[object] == direction {
-				pass.Reportf(ident.Pos(), "%s already had the skipped duration applied", ident.Name)
-			}
-			adjusted[object] = direction
-		case !derived:
-			delete(adjusted, object)
-		}
+		adjusted[object] = direction
+	case !derived:
+		delete(adjusted, object)
 	}
 }
 

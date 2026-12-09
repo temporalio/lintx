@@ -2,6 +2,7 @@ package quoteverb
 
 import (
 	"fmt"
+	"log"
 	"strings"
 )
 
@@ -11,7 +12,7 @@ func f(s, format string) {
 	_ = fmt.Sprintf("'%v' and \"%s\"", s, s) // want `use %q instead of quoting %s or %v by hand`
 	_ = fmt.Sprintf("%q", s)
 	fmt.Println("'%s'")
-	fmt.Printf(format, "'%s'") // want `use %q instead of quoting %s or %v by hand`
+	fmt.Printf(format, "'%s'")
 	_ = fmt.Sprintf("%s", s)
 	func() func(string, ...any) (int, error) { return fmt.Printf }()("'%s'")
 	(fmt.Printf)("'%s'") // want `use %q instead of quoting %s or %v by hand`
@@ -64,4 +65,11 @@ func tokens(w *strings.Builder, id, start string) {
 	_ = fmt.Sprintf("'%s' \"%v\"", id, start)      // want `use %q instead of quoting %s or %v by hand`
 	_ = fmt.Sprintf("found in '%s' (cluster)", id) // want `use %q instead of quoting %s or %v by hand`
 	fmt.Printf("'%s'", id)                         // want `use %q instead of quoting %s or %v by hand`
+}
+
+func joinedQuery(column string, values []string) {
+	_ = fmt.Sprintf(`%s : ("%s")`, column, strings.Join(values, `" OR "`))
+	_ = fmt.Sprintf(`%s : ("%s"), saw "%s"`, column, strings.Join(values, `" OR "`), column) // want "use %q"
+	_ = fmt.Sprintf(`%[2]s : ("%s")`, column, column, strings.Join(values, `" OR "`))
+	log.Printf("template is %s", "expected '%s'")
 }

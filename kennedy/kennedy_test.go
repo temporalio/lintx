@@ -65,12 +65,11 @@ func (s *kennedySuite) TestBadFlags() {
 	} {
 		s.Run(ruleID, func(s *kennedySuite) {
 			t := s.T()
-			analyzer := ruletest.Analyzer(t, kennedy.NewAnalyzers, `{"layers":[{"name":"svc","unknown":1}]}`, ruleID)
+			analyzer := ruletest.Analyzer(t, kennedy.NewAnalyzers, `{"layers":[{"name":"foundation","paths":["src/**"],"unknown":1}]}`, ruleID)
 			results := analysistest.Run(&ignoreErrors{T: t}, analysistest.TestData(), analyzer, "unlayered")
-			want := "flag " + rule.AnalyzerName(ruleID) + ".layers"
-			if len(results) == 0 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), want) {
-				t.Errorf("results %v, want an error naming %s", results, want)
-			}
+			s.Require().NotEmpty(results)
+			s.Require().ErrorContains(results[0].Err, "flag "+rule.AnalyzerName(ruleID)+".layers: not valid JSON")
+			s.Require().ErrorContains(results[0].Err, `unknown field "unknown"`)
 		})
 	}
 }

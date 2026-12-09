@@ -280,3 +280,11 @@ func failureWithoutResults(f *os.File) {
 	_ = f.Close() // want "the error from Close can report lost writes"
 	return
 }
+
+func tupleOpen(args func() (string, int, os.FileMode)) {
+	f, err := os.OpenFile(args())
+	if err == nil {
+		_, _ = f.WriteString("updated")
+		f.Close() // want "the error from Close can report lost writes"
+	}
+}

@@ -64,3 +64,11 @@ func sentinels(err error, h holder, name string) {
 func received(errs chan error, err error) {
 	_ = fmt.Errorf("%w: %w", <-errs, err) // want `put %w at the end of the format, after ": "`
 }
+
+const errInvalidName = kind("invalid name")
+
+func constantSentinel(name string) {
+	_ = fmt.Errorf("%w: invalid value %q", errInvalidName, name)
+	const local = kind("local")
+	_ = fmt.Errorf("%w: invalid value %q", local, name) // want "put %w at the end"
+}

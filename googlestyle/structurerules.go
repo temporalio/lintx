@@ -121,7 +121,7 @@ func initializationRules() []entry {
 
 // languageRules describes the rules about using the language's types, verbs and statements.
 // formatQuoteVerbDoc explains what format-quote-verb flags.
-const formatQuoteVerbDoc = "Flags a string literal argument containing '%s', '%v', \"%s\" or \"%v\" in a call to a function or " +
+const formatQuoteVerbDoc = "Flags a literal format string containing '%s', '%v', \"%s\" or \"%v\" in a call to a function or " +
 	"method whose name ends in f, such as Printf, Errorf or Fatalf. %q is for output meant for people, so text " +
 	"built with fmt.Sprintf, fmt.Fprintf or fmt.Appendf, or with a printf wrapper of theirs, in a query language, " +
 	"where the quotes delimit string " +
@@ -131,7 +131,7 @@ const formatQuoteVerbDoc = "Flags a string literal argument containing '%s', '%v
 	"them, such as '%s' passed to a SQL parser: %q writes double quotes and Go escapes, not that syntax. Nor is " +
 	"such text whose only quoted verbs are JSON strings, a double-quoted %s or %v after a key and colon, as in " +
 	"{\"RunId\":\"%s\"}, or before a colon after { or a comma, as in {\"%s\": 1}: Go quoting is not JSON quoting. " +
-	"A printf wrapper of those functions, found as vet's printf check finds wrappers, in this package or one it " +
+	"A quoted operand from strings.Join is also exempt. A printf wrapper of those functions, found as vet's printf check finds wrappers, in this package or one it " +
 	"imports, is a function or method whose last parameters are a format string and ...any or ...interface{} and " +
 	"that passes both, the arguments with ..., to one of those functions or to another such wrapper, as a SQL " +
 	"builder's Myprintf passes them to fmt.Appendf. The Google guide leaves how such builders quote to their language."
@@ -181,12 +181,66 @@ func checkQuoteVerb(pass *analysis.Pass) {
 			return
 		}
 		builds := buildsText(pass, calleeFunc(pass, call))
-		for _, arg := range call.Args {
-			if value, ok := stringLiteral(arg); ok && hasQuotedVerb(value) && !(builds && (isQuery(value) || isQuotedToken(value) || !hasQuotedVerb(withoutJSONStrings(value)))) {
+		index := formatParameter(pass, call)
+		for i, arg := range call.Args {
+			if index >= 0 && i != index {
+				continue
+			}
+			value, ok := stringLiteral(arg)
+			if !ok || !hasQuotedVerb(value) || builds && (isQuery(value) || isQuotedToken(value)) {
+				continue
+			}
+			if index >= 0 {
+				value = withoutQuotedJoins(pass, value, call.Args[index+1:], call.Ellipsis.IsValid())
+			}
+			if builds {
+				value = withoutJSONStrings(value)
+			}
+			if hasQuotedVerb(value) {
 				pass.Reportf(arg.Pos(), "use %%q instead of quoting %%s or %%v by hand")
 			}
 		}
 	})
+}
+
+func formatParameter(pass *analysis.Pass, call *ast.CallExpr) int {
+	sig, ok := pass.TypesInfo.TypeOf(call.Fun).(*types.Signature)
+	if !ok {
+		return -1
+	}
+	params := sig.Params()
+	if index := params.Len() - 2; sig.Variadic() && index >= 0 && types.Identical(params.At(index).Type(), types.Typ[types.String]) {
+		return index
+	}
+	return -1
+}
+
+func withoutQuotedJoins(pass *analysis.Pass, format string, args []ast.Expr, spread bool) string {
+	if spread {
+		return format
+	}
+	var masked []byte
+	for verb := range formatVerbs(format) {
+		if verb.verb != 's' && verb.verb != 'v' || verb.end-verb.start != 2 ||
+			verb.start == 0 || verb.end == len(format) || verb.arg >= len(args) {
+			continue
+		}
+		quote := format[verb.start-1]
+		if (quote != '\'' && quote != '"') || format[verb.end] != quote {
+			continue
+		}
+		operand, ok := ast.Unparen(args[verb.arg]).(*ast.CallExpr)
+		if ok && isPackageFunc(calleeFunc(pass, operand), "strings", "Join") {
+			if masked == nil {
+				masked = []byte(format)
+			}
+			masked[verb.start] = ' '
+		}
+	}
+	if masked == nil {
+		return format
+	}
+	return string(masked)
 }
 
 // buildsText reports whether fn is fmt.Sprintf, fmt.Fprintf or fmt.Appendf,

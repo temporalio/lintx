@@ -172,7 +172,7 @@ func logKeys(pass *analysis.Pass, key func(expr, value ast.Expr, stack []ast.Nod
 			return
 		}
 		start, ok := starts[funcPath(fn)]
-		if !ok {
+		if !ok || start > len(call.Args) {
 			return
 		}
 		// Arguments from start alternate key and value, except that an
