@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	wrapVerb   = "%w"
 	errorfName = "Errorf"
 	// errorsNewName is the name of errors.New.
 	errorsNewName = "New"
@@ -28,7 +27,7 @@ const wrapLastDoc = "Flags fmt.Errorf whose literal format string contains %w bu
 	"is not flagged: a format that starts with %w whose operand is a category, so that it reads first, as in " +
 	"fmt.Errorf(\"%w: find fortune database: %v\", ErrInternal, err); the guide places the category at \"the " +
 	"beginning of the error string\" and names no separator to follow it, so \"%w. version %v\" and \"%w from %v\" are not " +
-	"flagged either. A category is a package-level variable, of this package or another, or an error built " +
+	"flagged either. A category is a package-level variable or error constant, of this package or another, or an error built " +
 	"from constants alone: a call with constant arguments, such as serviceerror.NewInternal(\"node lookup " +
 	"failed\") (errors.New and fmt.Errorf aside, which build errors no caller can test for), or a composite " +
 	"literal, or its address, whose elements are all constants, such as &serviceerror.ResourceExhausted{Cause: " +
@@ -85,18 +84,35 @@ func eachCall(pass *analysis.Pass, visit func(call *ast.CallExpr)) {
 func checkWrapLast(pass *analysis.Pass) {
 	eachCall(pass, func(call *ast.CallExpr) {
 		format, ok := errorfFormat(pass, call)
-		if !ok || !strings.Contains(format, wrapVerb) {
+		if !ok {
 			return
 		}
-		last := format == wrapVerb || strings.HasSuffix(format, ": "+wrapVerb)
-		categoryFirst := strings.HasPrefix(format, wrapVerb) && len(call.Args) > 1 &&
-			(isPackageVar(pass, call.Args[1]) || constructsCategory(pass, call.Args[1]))
+		args := call.Args[1:]
+		var first, last formatVerb
+		count := 0
+		for verb := range formatVerbs(format) {
+			if verb.verb != 'w' {
+				continue
+			}
+			if count == 0 {
+				first = verb
+			}
+			last = verb
+			count++
+		}
+		if count == 0 {
+			return
+		}
+		endsWithWrap := last.end == len(format) &&
+			(last.start == 0 || strings.HasSuffix(format[:last.start], ": "))
+		categoryFirst := first.start == 0 && first.arg < len(args) && !call.Ellipsis.IsValid() &&
+			(isPackageCategory(pass, args[first.arg]) || constructsCategory(pass, args[first.arg]))
 		placed := false
-		switch strings.Count(format, wrapVerb) {
+		switch count {
 		case 1:
-			placed = last || categoryFirst
+			placed = endsWithWrap || categoryFirst
 		case wrapsWithCategory:
-			placed = categoryFirst && last
+			placed = categoryFirst && endsWithWrap
 		}
 		if !placed {
 			pass.Reportf(call.Pos(), "put %%w at the end of the format, after \": \"")
@@ -159,9 +175,9 @@ func constantElements(pass *analysis.Pass, literal *ast.CompositeLit) bool {
 	return true
 }
 
-// isPackageVar reports whether expr names a package-level variable, of this
-// package or another: a sentinel error, set once and compared against.
-func isPackageVar(pass *analysis.Pass, expr ast.Expr) bool {
+// isPackageCategory reports whether expr names a package-level variable or
+// error constant, of this package or another: a sentinel error.
+func isPackageCategory(pass *analysis.Pass, expr ast.Expr) bool {
 	var ident *ast.Ident
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
@@ -171,8 +187,18 @@ func isPackageVar(pass *analysis.Pass, expr ast.Expr) bool {
 	default:
 		return false
 	}
-	v, ok := pass.TypesInfo.Uses[ident].(*types.Var)
-	return ok && v.Parent() == v.Pkg().Scope()
+	obj := pass.TypesInfo.Uses[ident]
+	if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	switch obj := obj.(type) {
+	case *types.Var:
+		return true
+	case *types.Const:
+		return types.Implements(obj.Type(), errorType().Underlying().(*types.Interface))
+	default:
+		return false
+	}
 }
 
 func errorType() types.Type {
