@@ -104,11 +104,13 @@ func (u *timeUsage) call(call *ast.CallExpr) {
 			u.relations = append(u.relations, relation{left: arg, param: params.At(index)})
 		}
 	case isTestifyComparison(fn):
-		args := call.Args
+		first := 0
 		if fn.Signature().Recv() == nil {
-			args = args[1:]
+			first = 1
 		}
-		u.relations = append(u.relations, relation{left: args[0], right: args[1]})
+		if len(call.Args)-first >= 2 {
+			u.relations = append(u.relations, relation{left: call.Args[first], right: call.Args[first+1]})
+		}
 	default:
 		for _, arg := range call.Args {
 			if unary, ok := ast.Unparen(arg).(*ast.UnaryExpr); ok && unary.Op == token.AND {

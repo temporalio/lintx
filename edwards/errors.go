@@ -81,7 +81,7 @@ func inspectErrorResponses(pass *analysis.Pass, fn *ast.FuncDecl, writers *serve
 		if !ok {
 			return true
 		}
-		if called(httpError, pass, call) && exposesError(pass, call.Args[errorMessageArg]) {
+		if len(call.Args) > errorMessageArg && called(httpError, pass, call) && exposesError(pass, call.Args[errorMessageArg]) {
 			pass.Reportf(call.Args[errorMessageArg].Pos(),
 				"do not send error details to the client; log them in the server error helper")
 		}
@@ -112,7 +112,7 @@ func writesServerError(pass *analysis.Pass, call *ast.CallExpr) bool {
 	callee := typeutil.Callee(pass.TypesInfo, call)
 	var status ast.Expr
 	switch {
-	case (qualified{Package: netHTTP, Name: errorName}).PackageLevel(callee):
+	case len(call.Args) > errorStatusArg && (qualified{Package: netHTTP, Name: errorName}).PackageLevel(callee):
 		status = call.Args[errorStatusArg]
 	case (qualified{Package: netHTTP, Name: writeHeaderName}).Is(callee):
 		status = call.Args[0]

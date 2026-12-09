@@ -101,17 +101,49 @@ func requiresTag(expr constraint.Expr, tag string) bool {
 	if expr == nil {
 		return false
 	}
+	if !couldEvaluateTo(expr, tag, true) {
+		return true
+	}
 	others := slices.DeleteFunc(tagsOf(expr), func(name string) bool { return name == tag })
-	for assignment := range 1 << len(others) {
-		set := func(name string) bool {
-			index := slices.Index(others, name)
-			return index >= 0 && assignment&(1<<index) != 0
-		}
-		if expr.Eval(set) {
+	// Repeated tags can make the tree check inconclusive. Bound the exact
+	// search and treat inconclusive larger expressions as optional.
+	const maxOtherTags = 16
+	if len(others) > maxOtherTags {
+		return false
+	}
+	bits := make(map[string]uint, len(others))
+	for index, name := range others {
+		bits[name] = 1 << index
+	}
+	for assignment := range uint(1) << len(others) {
+		if expr.Eval(func(name string) bool { return assignment&bits[name] != 0 }) {
 			return false
 		}
 	}
 	return true
+}
+
+// couldEvaluateTo holds tag false and lets each occurrence of another tag
+// vary independently. This can prove impossibility despite correlations.
+func couldEvaluateTo(expr constraint.Expr, tag string, want bool) bool {
+	switch expr := expr.(type) {
+	case *constraint.TagExpr:
+		return expr.Tag != tag || !want
+	case *constraint.NotExpr:
+		return couldEvaluateTo(expr.X, tag, !want)
+	case *constraint.AndExpr:
+		if want {
+			return couldEvaluateTo(expr.X, tag, true) && couldEvaluateTo(expr.Y, tag, true)
+		}
+		return couldEvaluateTo(expr.X, tag, false) || couldEvaluateTo(expr.Y, tag, false)
+	case *constraint.OrExpr:
+		if want {
+			return couldEvaluateTo(expr.X, tag, true) || couldEvaluateTo(expr.Y, tag, true)
+		}
+		return couldEvaluateTo(expr.X, tag, false) && couldEvaluateTo(expr.Y, tag, false)
+	default:
+		return true
+	}
 }
 
 // tagsOf returns the tags expr names, once each.

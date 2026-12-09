@@ -345,7 +345,7 @@ func signatureTypes(pass *analysis.Pass) map[types.Object]bool {
 func checkContextKeys(pass *analysis.Pass) {
 	inspectSource(pass, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
-		if !ok || !isFunc(calledFunc(pass.TypesInfo, call), contextPackage, "WithValue") {
+		if !ok || len(call.Args) < 2 || !isFunc(calledFunc(pass.TypesInfo, call), contextPackage, "WithValue") {
 			return true
 		}
 		key := convertedFrom(pass.TypesInfo, call.Args[1])

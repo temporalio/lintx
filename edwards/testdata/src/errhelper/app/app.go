@@ -33,3 +33,7 @@ func fromField(h *handler, err error) {
 	log.Print(err)
 	h.w.WriteHeader(http.StatusInternalServerError) // want "server errors are written from 3 functions"
 }
+
+func tupleError(args func() (http.ResponseWriter, string, int)) {
+	http.Error(args())
+}

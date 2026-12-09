@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"reflect"
 	"slices"
@@ -401,7 +402,8 @@ func parse(k kind, text string, value reflect.Value) error {
 		if err := decoder.Decode(fresh.Interface()); err != nil {
 			return fmt.Errorf("not valid JSON: %w", err)
 		}
-		if decoder.More() {
+		var extra json.RawMessage
+		if err := decoder.Decode(&extra); err != io.EOF {
 			return errors.New("not valid JSON: text after the value")
 		}
 		value.Set(fresh.Elem())

@@ -82,6 +82,20 @@ func (s *googlestyleSuite) TestAnalyzers() {
 	analysistest.Run(t, analysistest.TestData(), router, patterns...)
 }
 
+func (s *googlestyleSuite) TestTupleCalls() {
+	for _, tc := range []struct{ name, rule, pattern string }{
+		{"assert method", "duration-type", "tuple-duration/method"},
+		{"require function", "duration-type", "tuple-duration/function"},
+		{"require guard", "error-typed-nil", "tuple-typed-nil"},
+	} {
+		s.Run(tc.name, func(s *googlestyleSuite) {
+			t := s.T()
+			analyzer := ruletest.Analyzer(t, googlestyle.NewAnalyzers, "", tc.rule)
+			analysistest.Run(t, analysistest.TestData(), analyzer, tc.pattern)
+		})
+	}
+}
+
 func (s *googlestyleSuite) TestGenericName() {
 	t := s.T()
 	ruletest.RunCases(t, googlestyle.NewAnalyzers,

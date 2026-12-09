@@ -88,3 +88,11 @@ func fill(tags []tag, pairs []pair, other tag, key func(int) string) []zap.Field
 	}
 	return fields
 }
+
+func tupleLog() {
+	slog.Log(logArgs())
+}
+
+func logArgs() (context.Context, slog.Level, string) {
+	return context.Background(), slog.LevelInfo, "ready"
+}

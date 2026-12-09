@@ -74,3 +74,7 @@ func foreign(err error) {
 	var direct local
 	_ = errors.As(err, &direct) // want "error asserted to a concrete type"
 }
+
+func tupleAs(args func() (error, any)) bool {
+	return errors.As(args())
+}

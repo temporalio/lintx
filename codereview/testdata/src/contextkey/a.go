@@ -40,3 +40,7 @@ func forwardTyped[K comparable](ctx context.Context, key K) context.Context {
 }
 
 func generic[T any](v T) T { return v }
+
+func tupleContextKey(args func() (context.Context, any, any)) context.Context {
+	return context.WithValue(args())
+}

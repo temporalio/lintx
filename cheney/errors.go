@@ -495,7 +495,7 @@ func checkAssertBehaviour(pass *analysis.Pass) {
 			case *ast.TypeSwitchStmt:
 				reportSwitchCases(pass, uses, node, report)
 			case *ast.CallExpr:
-				if !isFunction(pass, node, pathErrors, "As") {
+				if len(node.Args) < 2 || !isFunction(pass, node, pathErrors, "As") {
 					return
 				}
 				if pointer, ok := pass.TypesInfo.TypeOf(node.Args[1]).(*types.Pointer); ok && !types.IsInterface(pointer.Elem()) &&

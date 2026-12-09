@@ -640,11 +640,11 @@ func stopsUnless(pass *analysis.Pass, statement ast.Stmt, ok types.Object) bool 
 		if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != requirePath || fn.Name() != "True" {
 			return false
 		}
-		value := call.Args[0]
+		index := 0
 		if fn.Signature().Recv() == nil {
-			value = call.Args[1]
+			index = 1
 		}
-		return identObject(pass, ast.Unparen(value)) == ok
+		return index < len(call.Args) && identObject(pass, ast.Unparen(call.Args[index])) == ok
 	case *ast.IfStmt:
 		not, _ := ast.Unparen(statement.Cond).(*ast.UnaryExpr)
 		if not == nil || not.Op != token.NOT || identObject(pass, ast.Unparen(not.X)) != ok || len(statement.Body.List) == 0 {

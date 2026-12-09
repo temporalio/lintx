@@ -447,6 +447,9 @@ func isReadOnlyOpen(pass *analysis.Pass, expr ast.Expr) bool {
 	case "os.Open":
 		return true
 	case "os.OpenFile":
+		if len(call.Args) < 2 {
+			return false
+		}
 		flag := pass.TypesInfo.Types[call.Args[1]].Value
 		if flag == nil {
 			return false

@@ -127,6 +127,28 @@ func (suite *settingSuite) TestInvalidJSON() {
 	}
 }
 
+func (suite *settingSuite) TestTrailingJSON() {
+	for _, test := range []struct {
+		name, flag, value string
+	}{
+		{"closing bracket", "layers", `[{"name":"core","paths":["core/**"]}]]`},
+		{"closing brace", "weights", `{"a":1}}`},
+		{"trailing text", "layers", `[{"name":"core","paths":["core/**"]}] x`},
+		{"second object", "weights", `{"a":1}{"a":2}`},
+	} {
+		suite.Run(test.name, func(suite *settingSuite) {
+			a := newAnalyzer()
+			s := setting.Plain(a, struct {
+				Layers  []layer        `json:"layers"`
+				Weights map[string]int `json:"weights"`
+			}{})
+			suite.Require().NoError(a.Flags.Set(test.flag, test.value))
+			_, err := s.Get()
+			suite.Require().ErrorContains(err, "flag rule."+test.flag+": not valid JSON: text after the value")
+		})
+	}
+}
+
 func (suite *settingSuite) TestSeveralBadFlags() {
 	t := suite.T()
 	type twoLists struct {
