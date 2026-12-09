@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # The root module. Leave golang.org/x/tools to a manual bump together with
+  # onelint: its version has to stay compatible with the golangci-lint that
+  # onelint builds.
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      go-dependencies:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: golang.org/x/tools
+  # The tests module is not listed. Dependabot runs go mod tidy, which drops
+  # the modules that the analyzer enumeration program needs, and the presets'
+  # pins must equal its requirements, so it is updated by hand.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
