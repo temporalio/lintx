@@ -1096,7 +1096,7 @@ func isContextDone(fn *types.Func) bool {
 // statement declaring it. Variables declared together, such as the context
 // and cancel function of ctx, cancel := context.WithCancel(parent), belong
 // together.
-func localDeclarations(pass *analysis.Pass, body *ast.BlockStmt) map[types.Object]ast.Node {
+func localDeclarations(pass *analysis.Pass, body ast.Node) map[types.Object]ast.Node {
 	declarations := map[types.Object]ast.Node{}
 	ast.Inspect(body, func(node ast.Node) bool {
 		switch node := node.(type) {

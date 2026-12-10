@@ -279,11 +279,12 @@ func checkErrorTypeSwitch(pass *analysis.Pass, statement *ast.TypeSwitchStmt) {
 // typedNilDoc explains what error-typed-nil flags.
 const typedNilDoc = "Flags a returned value of a concrete pointer type in a result position of type error, unless " +
 	"it is never nil: an &-expression or a call of new; a call of a function this package declares whose every " +
-	"return statement returns one of those, or a local variable proven not nil there as below; a call of another " +
+	"return statement returns one of those, or a local variable proven not nil there as below; a call to go-multierror's Append; a call of another " +
 	"package's constructor, whose name starts with New or new; a sentinel error, a package-level variable named " +
 	"ErrX or errX; a package-level variable of this package declared with one of those values that no code of " +
 	"the package assigns or takes the address of; a local variable that its declaring function, function " +
-	"literals included, only ever assigns such values and whose address it never takes; a variable a type " +
+	"literals included, only ever assigns such values and whose address it never takes; a local variable whose " +
+	"assignment or nil check proves it non-nil on every path to the return; a variable a type " +
 	"switch on an interface declares for a case, unless it is assigned or its address taken, since it holds the " +
 	"dynamic value of an interface that was not nil; or a local variable returned where it was checked: in the " +
 	"block of an if whose condition checks v != nil (alone or joined by &&), is the ok of v, ok := " +
@@ -457,7 +458,8 @@ func (f *nilFacts) provenNonNil(scope ast.Node, stack []ast.Node, expr ast.Expr)
 	}
 	unchanged := func(from token.Pos) bool { return !f.reassigned(scope, variable, from, stack[len(stack)-1].Pos()) }
 	return f.allocated(scope, variable) || guarded(f.pass, stack, variable, unchanged) ||
-		f.switched[variable] && len(assignedValues(f.pass, scope, variable)) == 0 && !addressTaken(f.pass, scope, variable)
+		f.switched[variable] && len(assignedValues(f.pass, scope, variable)) == 0 && !addressTaken(f.pass, scope, variable) ||
+		f.nonNilAtReturn(scope, stack[0].(*ast.BlockStmt), stack[len(stack)-1].(*ast.ReturnStmt), variable)
 }
 
 // reassigned reports whether the scope may store nil in the variable
@@ -492,7 +494,7 @@ func (f *nilFacts) allocated(scope ast.Node, variable *types.Var) bool {
 	values := assignedValues(f.pass, scope, variable)
 	return len(values) > 0 && !addressTaken(f.pass, scope, variable) && !slices.ContainsFunc(values, func(value ast.Expr) bool {
 		return value == nil || !f.neverNil(value)
-	})
+	}) && localDeclarations(f.pass, scope)[variable] != nil
 }
 
 // assignedValues returns the values the scope assigns to the variable, with
@@ -581,7 +583,7 @@ func earlierNilReturn(pass *analysis.Pass, list []ast.Stmt, inner ast.Node, vari
 			continue
 		}
 		if _, ok := check.Body.List[len(check.Body.List)-1].(*ast.ReturnStmt); ok {
-			return check.End(), true
+			return check.Body.End(), true
 		}
 	}
 	return token.NoPos, false
@@ -754,10 +756,14 @@ func (f *nilFacts) fixed(object types.Object) bool {
 // (see provenNonNil). Otherwise fn is a constructor by the
 // naming convention, its name starts with New or new, or its source shows
 // that every return statement returns an &-expression or a call of new
-// (see allocatingIndex).
+// (see allocatingIndex). The go-multierror Append contract also guarantees
+// a non-nil result.
 func (f *nilFacts) constructs(fn *types.Func) bool {
 	if fn == nil {
 		return false
+	}
+	if isPackageFunc(fn, "github.com/hashicorp/go-multierror", "Append") {
+		return true
 	}
 	body, ok := f.bodies[fn.Origin()]
 	if !ok {
