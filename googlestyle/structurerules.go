@@ -82,7 +82,9 @@ const noConstructorGoroutineDoc = "Flags go statements directly in the body of i
 	"the package's function or method that the go statement runs receives from a struct field (as in <-p.stopCh, a " +
 	"select case included) that a method closes with close(p.stopCh), or calls Done on a struct field stored from " +
 	"the same variable declaration as a function field a method calls, as stopCtx and stopFn are stored from " +
-	"stopCtx, stopFn := context.WithCancel(...) and Stop calls s.stopFn(). Nor is a goroutine whose lifetime a " +
+	"stopCtx, stopFn := context.WithCancel(...) and Stop calls s.stopFn(). The context can instead be captured " +
+	"or passed to the goroutine when the associated cancel function is stored and called by a method. " +
+	"Nor is a goroutine whose lifetime a " +
 	"test cleanup bounds: the go statement uses a local variable declared in the same statement as one that the " +
 	"argument of a testing Cleanup call in the body uses, such as a done channel the cleanup waits on, or the " +
 	"context whose cancel function the cleanup calls, so the goroutine's end is evident, as the Google guide's " +
@@ -890,7 +892,7 @@ func isFuncName(pass *analysis.Pass, ident *ast.Ident) bool {
 
 func checkConstructorGoroutine(pass *analysis.Pass) {
 	bodies := syntax.FunctionBodies(pass.TypesInfo, pass.Files)
-	signals := stopSignals(pass)
+	signals, storedCancels := stopSignals(pass)
 	for _, file := range syntax.Handwritten(pass.Files) {
 		for _, decl := range file.Decls {
 			fn, _ := decl.(*ast.FuncDecl)
@@ -899,10 +901,11 @@ func checkConstructorGoroutine(pass *analysis.Pass) {
 			}
 			declarations := localDeclarations(pass, fn.Body)
 			cleanups := cleanupDeclarations(pass, fn.Body, declarations)
+			contexts := stoppedContexts(pass, fn, declarations, storedCancels)
 			inspectShallow(fn.Body, func(node ast.Node) bool {
 				statement, ok := node.(*ast.GoStmt)
 				if ok && !sharesDeclaration(mentionedDeclarations(pass, statement.Call, declarations), cleanups) &&
-					!awaitsStop(pass, syntax.GoroutineBody(pass.TypesInfo, bodies, statement), signals) {
+					!awaitsStop(pass, syntax.GoroutineBody(pass.TypesInfo, bodies, statement), signals, goroutineContexts(pass, statement.Call, contexts)) {
 					pass.Reportf(statement.Pos(), "%s starts a goroutine; let the caller start it", fn.Name.Name)
 				}
 				return true
@@ -916,8 +919,9 @@ func checkConstructorGoroutine(pass *analysis.Pass) {
 // fields stored from the same declaration as a function field it calls, as
 // stopCtx and stopFn are stored from stopCtx, stopFn :=
 // context.WithCancel(...) and InitiateShutdown calls pool.stopFn().
-func stopSignals(pass *analysis.Pass) map[*types.Var]bool {
+func stopSignals(pass *analysis.Pass) (map[*types.Var]bool, map[ast.Node]bool) {
 	signals := map[*types.Var]bool{}
+	storedCancels := map[ast.Node]bool{}
 	called := map[*types.Var]bool{}
 	for _, decl := range syntax.FuncDecls(pass.Files) {
 		if decl.Recv == nil {
@@ -935,6 +939,11 @@ func stopSignals(pass *analysis.Pass) map[*types.Var]bool {
 	}
 	origins := fieldOrigins(pass)
 	for function := range called {
+		if function != nil && (isContextType(function.Type(), "CancelFunc") || isContextType(function.Type(), "CancelCauseFunc")) {
+			for _, origin := range origins[function] {
+				storedCancels[origin] = true
+			}
+		}
 		for field, from := range origins {
 			if slices.ContainsFunc(origins[function], func(origin ast.Node) bool { return slices.Contains(from, origin) }) {
 				signals[field] = true
@@ -942,15 +951,20 @@ func stopSignals(pass *analysis.Pass) map[*types.Var]bool {
 		}
 	}
 	delete(signals, nil)
-	return signals
+	return signals, storedCancels
 }
 
 // fieldOrigins maps each struct field to the declarations of the local
-// variables stored in it, by a keyed struct literal or by assignment.
+// variables and parameters stored in it, by a keyed struct literal or by assignment.
 func fieldOrigins(pass *analysis.Pass) map[*types.Var][]ast.Node {
 	origins := map[*types.Var][]ast.Node{}
 	for _, decl := range syntax.FuncDecls(pass.Files) {
 		declarations := localDeclarations(pass, decl.Body)
+		for _, param := range decl.Type.Params.List {
+			for _, name := range param.Names {
+				declarations[pass.TypesInfo.Defs[name]] = name
+			}
+		}
 		record := func(field *types.Var, value ast.Expr) {
 			if origin, ok := declarations[pass.TypesInfo.Uses[identOf(value)]]; ok && field != nil && field.IsField() {
 				origins[field] = append(origins[field], origin)
@@ -974,6 +988,72 @@ func fieldOrigins(pass *analysis.Pass) map[*types.Var][]ast.Node {
 	return origins
 }
 
+func stoppedContexts(pass *analysis.Pass, fn *ast.FuncDecl, declarations map[types.Object]ast.Node, storedCancels map[ast.Node]bool) map[types.Object]bool {
+	contexts := map[types.Object]bool{}
+	for object, origin := range declarations {
+		if !isContextType(object.Type(), "Context") || !storedCancels[origin] {
+			continue
+		}
+		var values []ast.Expr
+		switch origin := origin.(type) {
+		case *ast.AssignStmt:
+			values = origin.Rhs
+		case *ast.ValueSpec:
+			values = origin.Values
+		}
+		if len(values) != 1 {
+			continue
+		}
+		call, _ := ast.Unparen(values[0]).(*ast.CallExpr)
+		if call == nil {
+			continue
+		}
+		for _, name := range []string{"WithCancel", "WithCancelCause", "WithTimeout", "WithTimeoutCause", "WithDeadline", "WithDeadlineCause"} {
+			if isPackageFunc(calleeFunc(pass, call), "context", name) {
+				contexts[object] = true
+				break
+			}
+		}
+	}
+	var supplied []types.Object
+	hasCancel := false
+	for _, field := range fn.Type.Params.List {
+		for _, name := range field.Names {
+			object := pass.TypesInfo.Defs[name]
+			if isContextType(object.Type(), "Context") {
+				supplied = append(supplied, object)
+			}
+			hasCancel = hasCancel || storedCancels[name]
+		}
+	}
+	if len(supplied) == 1 && hasCancel {
+		contexts[supplied[0]] = true
+	}
+	return contexts
+}
+
+func isContextType(t types.Type, name string) bool {
+	named := syntax.NamedOf(t)
+	return named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "context" && named.Obj().Name() == name
+}
+
+func goroutineContexts(pass *analysis.Pass, call *ast.CallExpr, contexts map[types.Object]bool) map[types.Object]bool {
+	if len(contexts) == 0 || len(call.Args) == 0 {
+		return contexts
+	}
+	sig := signature(pass.TypesInfo.TypeOf(call.Fun))
+	if sig == nil {
+		return contexts
+	}
+	mapped := maps.Clone(contexts)
+	for i, arg := range call.Args {
+		if i < sig.Params().Len() && contexts[identObject(pass, ast.Unparen(arg))] {
+			mapped[sig.Params().At(i)] = true
+		}
+	}
+	return mapped
+}
+
 // fieldOf returns the struct field a selector expression selects, or nil.
 func fieldOf(pass *analysis.Pass, expr ast.Expr) *types.Var {
 	selector, _ := ast.Unparen(expr).(*ast.SelectorExpr)
@@ -985,10 +1065,10 @@ func fieldOf(pass *analysis.Pass, expr ast.Expr) *types.Var {
 }
 
 // awaitsStop reports whether a goroutine's body waits for a stop signal: it
-// receives from one, or calls Done on one that is a context. The goroutine
+// receives from one, or calls Done on a context associated with one. The goroutine
 // then ends when a method of the type stops it, which makes its lifetime
 // evident, as the Google guide's goroutine lifetimes section asks.
-func awaitsStop(pass *analysis.Pass, body *ast.BlockStmt, signals map[*types.Var]bool) bool {
+func awaitsStop(pass *analysis.Pass, body *ast.BlockStmt, signals map[*types.Var]bool, contexts map[types.Object]bool) bool {
 	if body == nil {
 		return false
 	}
@@ -999,7 +1079,8 @@ func awaitsStop(pass *analysis.Pass, body *ast.BlockStmt, signals map[*types.Var
 			found = found || node.Op == token.ARROW && signals[fieldOf(pass, node.X)]
 		case *ast.CallExpr:
 			selector, _ := node.Fun.(*ast.SelectorExpr)
-			found = found || selector != nil && isContextDone(calleeFunc(pass, node)) && signals[fieldOf(pass, selector.X)]
+			found = found || selector != nil && isContextDone(calleeFunc(pass, node)) &&
+				(signals[fieldOf(pass, selector.X)] || contexts[identObject(pass, ast.Unparen(selector.X))])
 		}
 		return true
 	})
