@@ -194,7 +194,9 @@ func requestRules() []entry {
 				"Request that has no Valid method and that the package decodes from JSON (json.Unmarshal, " +
 				"(*json.Decoder).Decode, or a generic helper given the *http.Request) or that has json tags and the " +
 				"package does not encode (json.Marshal, json.MarshalIndent, (*json.Encoder).Encode): an encoded request " +
-				"is one the program sends, not one it receives. Test files are not checked.",
+				"is one the program sends, not one it receives. Encoding and decoding follow pointers, container elements " +
+				"and JSON-visible struct fields. Generic calls also count when their type arguments are used to encode " +
+				"JSON or the helper takes the HTTP request. Test files are not checked.",
 			check: checkValidMethod,
 		},
 	}

@@ -9,8 +9,6 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
-
-	"github.com/temporalio/lintx/internal/syntax"
 )
 
 const (
@@ -38,9 +36,11 @@ func checkValidMethod(pass *analysis.Pass) {
 func decodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
 	targets := map[types.Object]bool{}
 	record := func(t types.Type) {
-		if named := syntax.NamedOf(t); named != nil {
-			targets[named.Obj()] = true
-		}
+		walkJSONType(t, func(t types.Type) {
+			if named, ok := t.(*types.Named); ok {
+				targets[named.Obj()] = true
+			}
+		})
 	}
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -68,11 +68,27 @@ func decodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 
 // encodeTargets returns the named types the files encode as JSON: the
 // first argument of json.Marshal, json.MarshalIndent or
-// (*json.Encoder).Encode. A request type the program encodes is one it
-// sends, not one it receives.
+// (*json.Encoder).Encode, including types passed through generic helpers.
+// A request type the program encodes is one it sends, not one it receives.
 func encodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
 	targets := map[types.Object]bool{}
+	params := map[*types.TypeParam]bool{}
+	record := func(t types.Type) {
+		walkJSONType(t, func(t types.Type) {
+			switch t := t.(type) {
+			case *types.Named:
+				targets[t.Obj()] = true
+			case *types.TypeParam:
+				params[t] = true
+			}
+		})
+	}
 	encoders := []qualified{{Package: jsonPath, Name: "Marshal"}, {Package: jsonPath, Name: "MarshalIndent"}, {Package: jsonPath, Name: "Encode"}}
+	type genericCall struct {
+		params *types.TypeParamList
+		args   *types.TypeList
+	}
+	var genericCalls []genericCall
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -80,16 +96,66 @@ func encodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 				return true
 			}
 			callee := typeutil.Callee(pass.TypesInfo, call)
-			if !slices.ContainsFunc(encoders, func(encoder qualified) bool { return encoder.Is(callee) }) {
-				return true
+			if slices.ContainsFunc(encoders, func(encoder qualified) bool { return encoder.Is(callee) }) {
+				record(argType(pass, call, 0))
 			}
-			if named := syntax.NamedOf(argType(pass, call, 0)); named != nil {
-				targets[named.Obj()] = true
+			if fn, ok := callee.(*types.Func); ok && fn.Pkg() == pass.Pkg {
+				instance := pass.TypesInfo.Instances[funcName(call.Fun)]
+				if instance.TypeArgs.Len() > 0 {
+					genericCalls = append(genericCalls, genericCall{fn.Origin().Signature().TypeParams(), instance.TypeArgs})
+				}
 			}
 			return true
 		})
 	}
+	for previous := -1; previous != len(params); {
+		previous = len(params)
+		for _, call := range genericCalls {
+			for i := range min(call.args.Len(), call.params.Len()) {
+				if params[call.params.At(i)] {
+					record(call.args.At(i))
+				}
+			}
+		}
+	}
 	return targets
+}
+
+func walkJSONType(t types.Type, visit func(types.Type)) {
+	var seen typeutil.Map
+	var walk func(types.Type)
+	walk = func(t types.Type) {
+		if t == nil {
+			return
+		}
+		t = types.Unalias(t)
+		if seen.At(t) != nil {
+			return
+		}
+		seen.Set(t, true)
+		visit(t)
+		switch t := t.(type) {
+		case *types.Named:
+			walk(t.Underlying())
+		case *types.Pointer:
+			walk(t.Elem())
+		case *types.Slice:
+			walk(t.Elem())
+		case *types.Array:
+			walk(t.Elem())
+		case *types.Map:
+			walk(t.Elem())
+		case *types.Struct:
+			for i := range t.NumFields() {
+				field := t.Field(i)
+				tag := reflect.StructTag(t.Tag(i)).Get("json")
+				if tag != "-" && (field.Exported() || field.Embedded()) {
+					walk(field.Type())
+				}
+			}
+		}
+	}
+	walk(t)
 }
 
 // argType returns the type of the call's argument at index i, reading it
