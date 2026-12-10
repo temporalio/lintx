@@ -71,14 +71,14 @@ func (m otherMatcher) Matches(x Plain) bool {
 
 func (m otherMatcher) Check(x any) bool {
 	got, _ := x.(Plain)
-	if got.Name != m.want.Name || got.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if got.Name != m.want.Name || got.Age != m.want.Age {
 		return false
 	}
 	return true
 }
 
 func (m otherMatcher) Compare(x Plain) bool {
-	if x.Name != m.want.Name || x.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if x.Name != m.want.Name || x.Age != m.want.Age {
 		return false
 	}
 	return true
@@ -87,7 +87,7 @@ func (m otherMatcher) Compare(x Plain) bool {
 type wideMatcher struct{ want Plain }
 
 func (m wideMatcher) Matches(x any, y any) bool {
-	if m.want.Name != m.want.Name || m.want.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if m.want.Name != m.want.Name || m.want.Age != m.want.Age {
 		return false
 	}
 	return x == y
@@ -96,7 +96,7 @@ func (m wideMatcher) Matches(x any, y any) bool {
 type countMatcher struct{ want Plain }
 
 func (m countMatcher) Matches(x any) int {
-	if m.want.Name != m.want.Name || m.want.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if m.want.Name != m.want.Name || m.want.Age != m.want.Age {
 		return 0
 	}
 	return 1
@@ -105,7 +105,7 @@ func (m countMatcher) Matches(x any) int {
 type typedMatcher struct{ want Plain }
 
 func (m typedMatcher) Matches(x fmt.Stringer) bool {
-	if m.want.Name != m.want.Name || m.want.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if m.want.Name != m.want.Name || m.want.Age != m.want.Age {
 		return false
 	}
 	return x == nil
@@ -114,7 +114,7 @@ func (m typedMatcher) Matches(x fmt.Stringer) bool {
 type pairMatcher struct{ want Plain }
 
 func (m pairMatcher) Matches(x any) (bool, error) {
-	if m.want.Name != m.want.Name || m.want.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if m.want.Name != m.want.Name || m.want.Age != m.want.Age {
 		return false, nil
 	}
 	return x == nil, nil
@@ -122,7 +122,7 @@ func (m pairMatcher) Matches(x any) (bool, error) {
 
 func Matches(x any) bool {
 	got, _ := x.(Plain)
-	if got.Name != got.Name || got.Age != got.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if got.Name != got.Name || got.Age != got.Age {
 		return false
 	}
 	return true
@@ -131,8 +131,29 @@ func Matches(x any) bool {
 type stringMatcher struct{ want Plain }
 
 func (m stringMatcher) Matches(x any) string {
-	if m.want.Name != m.want.Name || m.want.Age != m.want.Age { // want `compare the whole values with cmp.Diff instead of field by field`
+	if m.want.Name != m.want.Name || m.want.Age != m.want.Age {
 		return ""
 	}
 	return "x"
+}
+
+func TestLookupMatcher(t *testing.T) {
+	want := Plain{Name: "name", Age: 42}
+	registerMatcher(func(got Plain) bool {
+		if got.Name == want.Name && got.Age == want.Age {
+			return true
+		}
+		return false
+	})
+}
+
+func registerMatcher(func(Plain) bool) {}
+
+func TestCompareInSubtest(t *testing.T) {
+	t.Run("record", func(t *testing.T) {
+		got, want := Plain{Name: "first"}, Plain{Name: "second"}
+		if got.Name != want.Name || got.Age != want.Age { // want "compare the whole values with cmp.Diff"
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
 }

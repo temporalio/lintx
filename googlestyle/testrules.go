@@ -60,7 +60,7 @@ const testTableDrivenDoc = "Flags a Test function when three or more of its top-
 	"observes it directly or through code under test, so they build the state it observes."
 
 // testCompareCmpDoc explains what test-compare-cmp flags.
-const testCompareCmpDoc = "In _test.go files, flags reflect.DeepEqual; an if condition joining two or more comparisons of the same " +
+const testCompareCmpDoc = "In _test.go files, flags reflect.DeepEqual; an if condition that guards a test failure and joins two or more comparisons of the same " +
 	"field on two values (a.F != b.F || a.G != b.G); and cmp.Diff or cmp.Equal on protocol buffer messages (values " +
 	"with a ProtoReflect method) without a protocmp.Transform option. An option counts as one when it may hold " +
 	"protocmp.Transform(): it calls it, or is a variable whose assigned values may, as protoOpts := " +
@@ -781,13 +781,28 @@ func checkCompareCmp(pass *analysis.Pass) {
 			case *ast.CallExpr:
 				checkCompareCall(pass, node)
 			case *ast.IfStmt:
-				if fieldComparisons(node.Cond) >= minFieldComparisons {
+				if fieldComparisons(node.Cond) >= minFieldComparisons &&
+					(reportsTestFailure(pass, node.Body) || node.Else != nil && reportsTestFailure(pass, node.Else)) {
 					pass.Reportf(node.Cond.Pos(), "compare the whole values with cmp.Diff instead of field by field")
 				}
 			}
 			return true
 		})
 	}
+}
+
+func reportsTestFailure(pass *analysis.Pass, branch ast.Stmt) bool {
+	failure := false
+	inspectShallow(branch, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			switch testingMethodCall(pass, call) {
+			case "Error", "Errorf", "Fail", "FailNow", "Fatal", "Fatalf":
+				failure = true
+			}
+		}
+		return !failure
+	})
+	return failure
 }
 
 // isMatcherMethod reports whether the declaration is a Matches(x any) bool
