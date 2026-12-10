@@ -39,6 +39,25 @@ func readContainer(r *http.Request) {
 	_, _ = decode[[]*GenericDecodedRequest](r)
 }
 
+type DiscardedRequest struct{ Name string }
+
+func discard[T any](*http.Request) {}
+
+type BodyRequest struct{ Name string } // want "BodyRequest should validate itself"
+type UnusedTypeArgumentRequest struct{ Name string }
+
+func decodeBody[T, Unused any](data []byte) { decodeValue[T](data) }
+
+func decodeValue[T any](data []byte) {
+	var value T
+	_ = json.Unmarshal(data, &value)
+}
+
+func readGenericBody(r *http.Request, data []byte) {
+	discard[[]DiscardedRequest](r)
+	decodeBody[BodyRequest, UnusedTypeArgumentRequest](data)
+}
+
 type ReceivedRequest struct { // want "ReceivedRequest should validate itself"
 	Name string `json:"name"`
 }

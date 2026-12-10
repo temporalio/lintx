@@ -96,11 +96,15 @@ func handle(w http.ResponseWriter, r *http.Request, data []byte) {
 	_, _, _ = OutgoingRequest{}, internalRequest{}, yamlRequest{}
 }
 
-type multi[K comparable, V any] struct{}
+type multi[K comparable, V any] struct{ Value V }
 
-func decodeMulti[K comparable, V any](r *http.Request) multi[K, V] { return multi[K, V]{} }
+func decodeMulti[K comparable, V any](r *http.Request) (multi[K, V], error) {
+	var value multi[K, V]
+	err := json.NewDecoder(r.Body).Decode(&value)
+	return value, err
+}
 
-func handleMulti(r *http.Request) { _ = decodeMulti[string, MultiRequest](r) }
+func handleMulti(r *http.Request) { _, _ = decodeMulti[string, MultiRequest](r) }
 
 // MultiRequest is decoded by a helper with two type parameters.
 type MultiRequest struct{ Name string } // want "MultiRequest should validate itself"

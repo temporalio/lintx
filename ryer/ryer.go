@@ -193,12 +193,13 @@ func requestRules() []entry {
 				"exported interface with a method Valid declared in a package the package imports, directly or " +
 				"not, such as a token library's Claims with Valid() error: that Valid's signature is fixed by a " +
 				"package its author cannot change. It also flags a struct type whose name ends in " +
-				"Request that has no Valid method and that the package decodes from JSON (json.Unmarshal, " +
-				"(*json.Decoder).Decode, or a generic helper given the *http.Request) or that has json tags and the " +
-				"package does not encode (json.Marshal, json.MarshalIndent, (*json.Encoder).Encode): an encoded request " +
-				"is one the program sends, not one it receives. Encoding and decoding follow pointers, container elements " +
-				"and JSON-visible struct fields. Generic calls also count when their type arguments are used to encode " +
-				"JSON or the helper takes the HTTP request. Test files are not checked.",
+				"Request that has no Valid method and that the package decodes from JSON (json.Unmarshal or " +
+				"(*json.Decoder).Decode). A tagged request also needs Valid unless the package only encodes it " +
+				"(json.Marshal, json.MarshalIndent or (*json.Encoder).Encode). Encoding and decoding follow pointers, " +
+				"container elements and the struct fields selected by encoding/json. An applicable custom JSON or " +
+				"text codec stops default field traversal. Local generic helpers contribute only type arguments used " +
+				"in a JSON operation. For an imported generic helper given an *http.Request, decode targets are " +
+				"inferred from its concrete type arguments. Test files are not checked.",
 			check: checkValidMethod,
 		},
 	}
