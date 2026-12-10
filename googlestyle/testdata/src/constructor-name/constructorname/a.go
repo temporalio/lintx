@@ -8,7 +8,7 @@ func NewCache() *Cache { return nil }
 
 func NewBufferedCache() Cache { return Cache{} }
 
-func NewWriter() *Cache { return nil }
+func NewWriter() *Cache { return nil } // want "NewWriter returns Cache; name it NewWriterCache"
 
 func NewNothing() {}
 
@@ -29,7 +29,7 @@ func NewNodeSuite() *nodeSuite { return nil }
 
 type nodeSuite struct{}
 
-func NewLeaf() *node { return nil }
+func NewLeaf() *node { return nil } // want "NewLeaf returns node; name it NewLeafNode"
 
 // constructorname is the package's eponymous type: New makes it.
 type Constructorname struct{}
@@ -70,7 +70,7 @@ var NewMeterVar = 1
 func NewCacheWithDefaults() *Cache { return nil }
 
 // NewCaches does not stop at a word boundary.
-func NewCaches() *Cache { return nil }
+func NewCaches() *Cache { return nil } // want "NewCaches returns Cache; name it NewCachesCache"
 
 // NewRateBurstWithPrometheus is New<Interface><Variant>.
 func NewRateBurstWithPrometheus() *RateBurstImpl { return nil }
@@ -102,7 +102,7 @@ type Scheduler struct{}
 
 func NewScheduler() *Scheduler { return nil }
 
-func NewSentinel() *Scheduler { return nil }
+func NewSentinel() *Scheduler { return nil } // want "NewSentinel returns Scheduler; name it NewSchedulerSentinel"
 
 func NewSentinelScheduler() *Scheduler { return nil }
 

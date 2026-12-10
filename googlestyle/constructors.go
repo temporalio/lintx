@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -30,8 +31,11 @@ const constructorNameDoc = "Flags an exported function named New<X> whose first 
 	"it is named for what it constructs. A generic interface or result, whose instantiation is unknown, is " +
 	"implemented when the result has each of the interface's methods with the same number of parameters and " +
 	"results. A function returning another package's type, such as " +
-	"context.Context, constructs nothing of this package's and is not flagged. A suggestion is skipped if the name " +
-	"already exists or repeats adjacent words. Functions used only as providers in fx.Provide or fx.Annotate are exempt."
+	"context.Context, constructs nothing of this package's and is not flagged. If the canonical name already exists, " +
+	"the rule suggests an available qualified name. The rule skips a suggestion when the canonical name repeats adjacent " +
+	"words. Functions whose only uses in the analyzed package pass them to fx.Provide, directly or through an inline " +
+	"fx.Annotate, are exempt when the immediate use of each call retains or passes on its option. Other packages can " +
+	"still call an exported constructor or decide whether to install the option."
 
 // constructorRules describes the rules about constructors.
 func constructorRules() []entry {
@@ -62,12 +66,35 @@ func checkConstructorName(pass *analysis.Pass) {
 		eponymous := fn.Name.Name == constructorPrefix &&
 			(strings.EqualFold(typeName, pass.Pkg.Name()) || onlyExportedType(pass, object))
 		x := strings.TrimPrefix(fn.Name.Name, constructorPrefix)
-		suggestion := constructorPrefix + exported
-		if !namesType(x, exported) && !eponymous && !namesImplemented(pass, x, result) &&
-			pass.Pkg.Scope().Lookup(suggestion) == nil && !repeatsWords(suggestion) && !providers[pass.TypesInfo.Defs[fn.Name]] {
-			pass.Reportf(fn.Name.Pos(), "%s returns %s; name it New%s, with any qualifier around or between its words",
-				fn.Name.Name, typeName, exported)
+		if namesType(x, exported) || eponymous || namesImplemented(pass, x, result) || providers[pass.TypesInfo.Defs[fn.Name]] {
+			continue
 		}
+		if suggestion := constructorSuggestion(pass.Pkg.Scope(), x, exported); suggestion != "" {
+			pass.Reportf(fn.Name.Pos(), "%s returns %s; name it %s, with any qualifier around or between its words",
+				fn.Name.Name, typeName, suggestion)
+		}
+	}
+}
+
+func constructorSuggestion(scope *types.Scope, qualifier, typeName string) string {
+	canonical := constructorPrefix + typeName
+	if repeatsWords(canonical) {
+		return ""
+	}
+	if scope.Lookup(canonical) == nil {
+		return canonical
+	}
+	for _, qualified := range []string{qualifier + typeName, typeName + qualifier} {
+		name := constructorPrefix + qualified
+		if scope.Lookup(name) == nil && !repeatsWords(name) && namesType(qualified, typeName) {
+			return name
+		}
+	}
+	for i, name := 2, canonical+"Variant"; ; i++ {
+		if scope.Lookup(name) == nil && !repeatsWords(name) {
+			return name
+		}
+		name = canonical + "Variant" + strconv.Itoa(i)
 	}
 }
 
@@ -85,21 +112,16 @@ func onlyFXProviders(pass *analysis.Pass) map[types.Object]bool {
 	const fxPath = "go.uber.org/fx"
 	providerRefs := map[*ast.Ident]bool{}
 	for _, file := range pass.Files {
-		ast.Inspect(file, func(node ast.Node) bool {
+		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
-			if !ok {
+			if !ok || !isPackageFunc(calleeFunc(pass, call), fxPath, "Provide") || discardsFXOption(call, stack) {
 				return true
 			}
-			fn := calleeFunc(pass, call)
-			args := call.Args
-			switch {
-			case isPackageFunc(fn, fxPath, "Provide"):
-			case isPackageFunc(fn, fxPath, "Annotate") && len(args) > 0:
-				args = args[:1]
-			default:
-				return true
-			}
-			for _, arg := range args {
+			for _, arg := range call.Args {
+				if annotation, ok := ast.Unparen(arg).(*ast.CallExpr); ok && len(annotation.Args) > 0 &&
+					isPackageFunc(calleeFunc(pass, annotation), fxPath, "Annotate") {
+					arg = annotation.Args[0]
+				}
 				if ident := providerIdent(arg); ident != nil {
 					providerRefs[ident] = true
 				}
@@ -121,6 +143,29 @@ func onlyFXProviders(pass *analysis.Pass) map[types.Object]bool {
 		delete(providers, object)
 	}
 	return providers
+}
+
+func discardsFXOption(option ast.Expr, stack []ast.Node) bool {
+	for _, node := range slices.Backward(stack) {
+		switch parent := node.(type) {
+		case *ast.ParenExpr:
+			option = parent
+			continue
+		case *ast.ExprStmt, *ast.GoStmt, *ast.DeferStmt:
+			return true
+		case *ast.AssignStmt:
+			if i := slices.Index(parent.Rhs, option); i >= 0 && i < len(parent.Lhs) {
+				ident, ok := ast.Unparen(parent.Lhs[i]).(*ast.Ident)
+				return ok && ident.Name == "_"
+			}
+		case *ast.ValueSpec:
+			if i := slices.Index(parent.Values, option); i >= 0 && i < len(parent.Names) {
+				return parent.Names[i].Name == "_"
+			}
+		}
+		return false
+	}
+	return false
 }
 
 func providerIdent(expr ast.Expr) *ast.Ident {
