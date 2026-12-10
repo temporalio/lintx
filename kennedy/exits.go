@@ -80,7 +80,8 @@ func newOnlyMainExits() *analysis.Analyzer {
 			"Fatal that belong to a logging package of the \"logging\" setting (as for "+
 			"foundation-no-logging) or to a type whose name contains \"logger\". Not flagged: calls "+
 			"inside func main of package main, func init, and, in test files, TestMain and testable "+
-			"examples, including function literals there. Kennedy names only main; init, TestMain and "+
+			"examples, including function literals there, or the sole call in a Fatal method forwarding to a logger field or parameter. "+
+			"Kennedy names only main; init, TestMain and "+
 			"examples are exempt as revive's deep-exit exempts them, whose suppression comments the rule "+
 			"honours: init runs before main as part of starting the program, and go test runs TestMain "+
 			"and examples as a program's main. Calls outside function bodies are not checked.", catalog(), onlyMainExitsID),
@@ -91,7 +92,7 @@ func newOnlyMainExits() *analysis.Analyzer {
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if ok && fn.Body != nil && !mayExit(pass, file, fn) {
-					reportExits(pass, fn.Body, settings.Logging)
+					reportExits(pass, fn.Body, settings.Logging, forwardedFatal(pass, fn))
 				}
 			}
 		}
@@ -99,11 +100,58 @@ func newOnlyMainExits() *analysis.Analyzer {
 	return analyzer
 }
 
+func forwardedFatal(pass *analysis.Pass, fn *ast.FuncDecl) *ast.CallExpr {
+	if fn.Recv == nil || !strings.HasPrefix(fn.Name.Name, fatalPrefix) || len(fn.Body.List) != 1 {
+		return nil
+	}
+	statement, _ := fn.Body.List[0].(*ast.ExprStmt)
+	if statement == nil {
+		return nil
+	}
+	call, _ := ast.Unparen(statement.X).(*ast.CallExpr)
+	if call == nil {
+		return nil
+	}
+	selector, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if selector == nil || !strings.HasPrefix(selector.Sel.Name, fatalPrefix) {
+		return nil
+	}
+	selection := pass.TypesInfo.Selections[selector]
+	if selection == nil || selection.Kind() != types.MethodVal {
+		return nil
+	}
+	sig := pass.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
+	receiver := ast.Unparen(selector.X)
+	for {
+		field, ok := receiver.(*ast.SelectorExpr)
+		if !ok {
+			break
+		}
+		selection := pass.TypesInfo.Selections[field]
+		if selection == nil || selection.Kind() != types.FieldVal {
+			return nil
+		}
+		receiver = ast.Unparen(field.X)
+	}
+	if ident, ok := receiver.(*ast.Ident); ok {
+		object := pass.TypesInfo.Uses[ident]
+		if _, field := ast.Unparen(selector.X).(*ast.SelectorExpr); field && object == sig.Recv() {
+			return call
+		}
+		for param := range sig.Params().Variables() {
+			if object == param {
+				return call
+			}
+		}
+	}
+	return nil
+}
+
 // reportExits reports the calls in body that end the program.
-func reportExits(pass *analysis.Pass, body *ast.BlockStmt, logging []string) {
+func reportExits(pass *analysis.Pass, body *ast.BlockStmt, logging []string, forwarding *ast.CallExpr) {
 	ast.Inspect(body, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
-		if !ok {
+		if !ok || call == forwarding {
 			return true
 		}
 		target := callee(pass, call)
