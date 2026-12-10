@@ -106,8 +106,10 @@ func entryRules() []entry {
 		},
 		{
 			info: info(notifyContextID, serviceSource, "handle termination with signal.NotifyContext in run"),
-			doc: "In package main, flags every call to signal.Notify, and flags func main when neither main " +
-				"nor run calls signal.NotifyContext. Calling it in main is accepted because main does nothing " +
+			doc: "In package main, flags calls to signal.Notify in main or run unless a goroutine cancels a derived " +
+				"context on receipt of the signal. Flags func main when neither main nor run calls signal.NotifyContext, " +
+				"sets up equivalent cancellation, or calls a helper that sets it up and returns its context. " +
+				"Calling signal.NotifyContext in main is accepted because main does nothing " +
 				"but pass the resulting context to run. func main is not flagged when the package's production files " +
 				"have no value of type context.Context and no call that listens or serves (net.Listen, net.ListenPacket, " +
 				"and the ListenAndServe, ListenAndServeTLS, Serve and ServeTLS functions and methods of net/http): such a " +

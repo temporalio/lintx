@@ -6,5 +6,5 @@ import (
 )
 
 func listen(signals chan os.Signal) {
-	signal.Notify(signals) // want "use signal.NotifyContext"
+	signal.Notify(signals)
 }
