@@ -31,16 +31,18 @@ type exitSettings struct {
 }
 
 // exits reports whether fn ends the program: os.Exit, syscall.Exit, or a
-// Fatal function or method of a logging package or logger type. Path is
-// fn's package path as the logging list names it.
-func exits(fn *types.Func, path string, logging []string) bool {
+// Fatal function or method of a logging package or logger type.
+func exits(pass *analysis.Pass, fn *types.Func, logging []string) bool {
+	if fn == nil {
+		return false
+	}
 	if fn.Pkg() != nil && fn.Name() == exitName && (fn.Pkg().Path() == "os" || fn.Pkg().Path() == "syscall") {
 		return true
 	}
 	if !strings.HasPrefix(fn.Name(), fatalPrefix) {
 		return false
 	}
-	return matchesPackage(path, logging) || isLogger(fn, logging)
+	return matchesPackage(packagePathOf(pass, fn), logging) || isLogger(fn, logging)
 }
 
 // mayExit reports whether a call inside decl is allowed to end the program:
@@ -80,7 +82,8 @@ func newOnlyMainExits() *analysis.Analyzer {
 			"Fatal that belong to a logging package of the \"logging\" setting (as for "+
 			"foundation-no-logging) or to a type whose name contains \"logger\". Not flagged: calls "+
 			"inside func main of package main, func init, and, in test files, TestMain and testable "+
-			"examples, including function literals there, or the sole call in a Fatal method forwarding to a logger field or parameter. "+
+			"examples, including function literals there, or a call from a recognized Fatal method whose sole statement "+
+			"forwards to another recognized Fatal method on a logger field or parameter. "+
 			"Kennedy names only main; init, TestMain and "+
 			"examples are exempt as revive's deep-exit exempts them, whose suppression comments the rule "+
 			"honours: init runs before main as part of starting the program, and go test runs TestMain "+
@@ -92,7 +95,7 @@ func newOnlyMainExits() *analysis.Analyzer {
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if ok && fn.Body != nil && !mayExit(pass, file, fn) {
-					reportExits(pass, fn.Body, settings.Logging, forwardedFatal(pass, fn))
+					reportExits(pass, fn.Body, settings.Logging, forwardedFatal(pass, fn, settings.Logging))
 				}
 			}
 		}
@@ -100,8 +103,12 @@ func newOnlyMainExits() *analysis.Analyzer {
 	return analyzer
 }
 
-func forwardedFatal(pass *analysis.Pass, fn *ast.FuncDecl) *ast.CallExpr {
+func forwardedFatal(pass *analysis.Pass, fn *ast.FuncDecl, logging []string) *ast.CallExpr {
 	if fn.Recv == nil || !strings.HasPrefix(fn.Name.Name, fatalPrefix) || len(fn.Body.List) != 1 {
+		return nil
+	}
+	wrapper, _ := pass.TypesInfo.Defs[fn.Name].(*types.Func)
+	if !exits(pass, wrapper, logging) {
 		return nil
 	}
 	statement, _ := fn.Body.List[0].(*ast.ExprStmt)
@@ -117,10 +124,10 @@ func forwardedFatal(pass *analysis.Pass, fn *ast.FuncDecl) *ast.CallExpr {
 		return nil
 	}
 	selection := pass.TypesInfo.Selections[selector]
-	if selection == nil || selection.Kind() != types.MethodVal {
+	if selection == nil || selection.Kind() != types.MethodVal || !exits(pass, callee(pass, call), logging) {
 		return nil
 	}
-	sig := pass.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
+	sig := wrapper.Signature()
 	receiver := ast.Unparen(selector.X)
 	for {
 		field, ok := receiver.(*ast.SelectorExpr)
@@ -155,7 +162,7 @@ func reportExits(pass *analysis.Pass, body *ast.BlockStmt, logging []string, for
 			return true
 		}
 		target := callee(pass, call)
-		if target != nil && exits(target, packagePathOf(pass, target), logging) {
+		if exits(pass, target, logging) {
 			pass.Reportf(call.Pos(), "%s shuts the program down; only func main may do that", target.FullName())
 		}
 		return true

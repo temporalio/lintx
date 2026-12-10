@@ -70,3 +70,15 @@ func (w LoggerWrapper) FatalWithSideEffect() {
 	fmt.Println("exiting")
 	w.logger.Fatal("x") // want "Logger.*Fatal shuts the program down"
 }
+
+func serveWithLogger(w LoggerWrapper) {
+	w.Fatalf("startup") // want `\(exits.LoggerWrapper\).Fatalf shuts the program down`
+}
+
+type Service struct{ log *log.Logger }
+
+func (s Service) FatalStartup() {
+	s.log.Fatal("startup") // want `\(\*log.Logger\).Fatal shuts the program down`
+}
+
+func serve(s Service) { s.FatalStartup() }
