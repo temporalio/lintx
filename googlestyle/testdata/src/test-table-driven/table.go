@@ -22,17 +22,28 @@ func (*Recorder) Fetch(page int) *Recorder { return nil }
 
 func (*Recorder) Return(value int) {}
 
+func realReceiver() (*Recorder, error) { return &Recorder{}, nil }
+
 type Suite struct{}
 
 func (Suite) Run(name string, body func()) { body() }
 
-type Counter struct{ n int }
+type Counter struct {
+	label string
+	n     int
+}
 
 func (c *Counter) Load() int { return c.n }
 
 func (c *Counter) Advance(by int) { c.n += by }
 
-func (c *Counter) Set(key, value int) { c.n = key + value }
+func (c *Counter) Add(a, b int) { c.n += a + b }
+
+func (c *Counter) AddToCopy(a, b int) {
+	snapshot := *c
+	c = &snapshot
+	c.n += a + b
+}
 
 func (c *Counter) Sum() int { return c.n }
 

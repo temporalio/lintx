@@ -57,7 +57,8 @@ const testTableDrivenDoc = "Flags a Test function when three or more of its top-
 	"a later one reads, as in data = apply(data, 1) and then data = apply(data, 2); or each is nothing but a call " +
 	"of code under test acting on one thing, a method's receiver or an argument that is a variable of a type other " +
 	"than a basic one, such as m.Set(1, 1) on m or ContextCounterAdd(ctx, name, 100) on ctx, and a later statement " +
-	"observes it directly or through code under test, so they build the state it observes."
+	"calls code under test on it or reads a field that the package-local function body writes through that receiver " +
+	"or argument, so they build the state it observes."
 
 // testCompareCmpDoc explains what test-compare-cmp flags.
 const testCompareCmpDoc = "In _test.go files, flags reflect.DeepEqual; an if condition that guards a test failure and joins two or more comparisons of the same " +
@@ -341,13 +342,7 @@ func repeatedLogic(pass *analysis.Pass, statements []ast.Stmt) int {
 		if callsCodeUnderTest(pass, statement) && !setsMockExpectation(pass, statement, recorders) {
 			byShape[steps[i].shape] = append(byShape[steps[i].shape], i)
 		}
-		if assign, ok := statement.(*ast.AssignStmt); ok && len(assign.Lhs) == len(assign.Rhs) {
-			for j, target := range assign.Lhs {
-				if object := identObject(pass, target); object != nil {
-					recorders[object] = isMockRecorder(pass, assign.Rhs[j], recorders)
-				}
-			}
-		}
+		updateMockRecorders(pass, statement, recorders)
 	}
 	most := 0
 	for shape, indexes := range byShape {
@@ -375,6 +370,9 @@ type step struct {
 	objects       map[types.Object]bool
 	writes, reads map[types.Object]bool
 	setter        map[string]bool
+	fieldReads    map[stateField]bool
+	fieldWrites   map[stateField]bool
+	setterFields  map[stateField]bool
 	// mutated holds the variables the receivers are rooted in of the
 	// methods of code under test it calls that may change their receiver
 	// (see mayMutate).
@@ -421,12 +419,32 @@ func addDerived(set map[types.Object]bool, sources map[types.Object][]types.Obje
 
 func describeStep(pass *analysis.Pass, sources map[types.Object][]types.Object, bodies map[types.Object]*ast.BlockStmt, statement ast.Stmt) step {
 	shape, _ := statementShape(statement)
-	described := step{shape: shape, subjects: map[string]bool{}, objects: map[types.Object]bool{}, mutated: map[types.Object]bool{}}
+	described := step{
+		shape:       shape,
+		subjects:    map[string]bool{},
+		objects:     map[types.Object]bool{},
+		mutated:     map[types.Object]bool{},
+		fieldReads:  map[stateField]bool{},
+		fieldWrites: map[stateField]bool{},
+	}
+	fieldTargets := map[ast.Expr]bool{}
 	var inputs strings.Builder
 	inspectShallow(statement, func(node ast.Node) bool {
-		if selector, ok := node.(*ast.SelectorExpr); ok {
-			if selection := pass.TypesInfo.Selections[selector]; selection != nil && selection.Kind() == types.FieldVal {
-				described.subjects[types.ExprString(selector.X)] = true
+		switch node := node.(type) {
+		case *ast.AssignStmt:
+			if node.Tok == token.ASSIGN || node.Tok == token.DEFINE {
+				for _, target := range node.Lhs {
+					fieldTargets[assignedField(target)] = true
+					if field := fieldPath(pass, target); field.root != nil {
+						described.fieldWrites[field] = true
+					}
+				}
+			}
+		case *ast.SelectorExpr:
+			if !fieldTargets[node] {
+				if field := fieldPath(pass, node); field.root != nil && field.path != "" {
+					described.fieldReads[field] = true
+				}
 			}
 		}
 		call, _ := node.(*ast.CallExpr)
@@ -469,27 +487,141 @@ func describeStep(pass *analysis.Pass, sources map[types.Object][]types.Object, 
 	})
 	described.inputs = inputs.String()
 	described.writes, described.reads = variableUses(pass, statement)
-	described.setter = setterReceiver(pass, statement)
+	described.setter, described.setterFields = setterEffects(pass, bodies, statement)
 	return described
 }
 
-// setterReceiver returns what the call of code under test that makes up
-// the whole statement acts on (see actsOn), or nothing when the statement
-// is anything else.
-func setterReceiver(pass *analysis.Pass, statement ast.Stmt) map[string]bool {
+// setterEffects returns what the call of code under test that makes up
+// the whole statement acts on (see actsOn) and the fields it writes, or
+// nothing when the statement is anything else.
+func setterEffects(pass *analysis.Pass, bodies map[types.Object]*ast.BlockStmt, statement ast.Stmt) (map[string]bool, map[stateField]bool) {
 	expression, _ := statement.(*ast.ExprStmt)
 	if expression == nil {
-		return nil
+		return nil, nil
 	}
 	call, _ := expression.X.(*ast.CallExpr)
 	if call == nil {
-		return nil
+		return nil, nil
 	}
 	fn := calleeFunc(pass, call)
 	if !isCodeUnderTest(pass, fn) {
+		return nil, nil
+	}
+	return actsOn(pass, call, fn), writtenFields(pass, bodies, call, fn.Origin())
+}
+
+type stateField struct {
+	root types.Object
+	path string
+}
+
+func fieldPath(pass *analysis.Pass, expr ast.Expr) stateField {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.SelectorExpr:
+		if selection := pass.TypesInfo.Selections[expr]; selection != nil && selection.Kind() == types.FieldVal {
+			base := fieldPath(pass, expr.X)
+			base.path += fieldIndexes(selection.Index())
+			return base
+		}
+	case *ast.StarExpr:
+		return fieldPath(pass, expr.X)
+	case *ast.Ident:
+		return stateField{root: identObject(pass, expr)}
+	}
+	return stateField{}
+}
+
+func fieldIndexes(indexes []int) string {
+	var path strings.Builder
+	for _, index := range indexes {
+		path.WriteByte('.')
+		path.WriteString(strconv.Itoa(index))
+	}
+	return path.String()
+}
+
+func assignedField(expr ast.Expr) ast.Expr {
+	expr = ast.Unparen(expr)
+	for {
+		index, ok := expr.(*ast.IndexExpr)
+		if !ok {
+			return expr
+		}
+		expr = ast.Unparen(index.X)
+	}
+}
+
+func writtenFields(pass *analysis.Pass, bodies map[types.Object]*ast.BlockStmt, call *ast.CallExpr, fn *types.Func) map[stateField]bool {
+	body := bodies[fn]
+	if body == nil {
 		return nil
 	}
-	return actsOn(pass, call, fn)
+	subjects := map[types.Object]stateField{}
+	addSubject := func(formal *types.Var, actual ast.Expr, path string) {
+		if _, pointer := formal.Type().(*types.Pointer); pointer {
+			if address, ok := ast.Unparen(actual).(*ast.UnaryExpr); ok && address.Op == token.AND {
+				actual = address.X
+			}
+			if subject := fieldPath(pass, actual); subject.root != nil {
+				subject.path += path
+				subjects[formal] = subject
+			}
+		}
+	}
+	args := call.Args
+	sig := fn.Signature()
+	if receiver := sig.Recv(); receiver != nil {
+		selector, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		if selector == nil {
+			return nil
+		}
+		selection := pass.TypesInfo.Selections[selector]
+		if selection == nil {
+			return nil
+		}
+		indexes := selection.Index()
+		embedded := fieldIndexes(indexes[:len(indexes)-1])
+		if selection.Kind() == types.MethodExpr {
+			addSubject(receiver, args[0], embedded)
+			args = args[1:]
+		} else {
+			addSubject(receiver, selector.X, embedded)
+		}
+	}
+	for i := range min(len(args), sig.Params().Len()) {
+		addSubject(sig.Params().At(i), args[i], "")
+	}
+	if len(subjects) == 0 {
+		return nil
+	}
+	writes := map[stateField]bool{}
+	record := func(expr ast.Expr) {
+		field := fieldPath(pass, assignedField(expr))
+		if subject, ok := subjects[field.root]; ok && field.path != "" {
+			subject.path += field.path
+			writes[subject] = true
+		}
+	}
+	inspectShallow(body, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.AssignStmt:
+			for _, target := range node.Lhs {
+				record(target)
+			}
+			for _, target := range node.Lhs {
+				delete(subjects, identObject(pass, ast.Unparen(target)))
+			}
+		case *ast.IncDecStmt:
+			record(node.X)
+		case *ast.RangeStmt:
+			if node.Tok == token.ASSIGN {
+				delete(subjects, identObject(pass, node.Key))
+				delete(subjects, identObject(pass, node.Value))
+			}
+		}
+		return true
+	})
+	return writes
 }
 
 // actsOn returns what a call of code under test acts on, written as
@@ -577,13 +709,35 @@ func overlaps(a, b map[types.Object]bool) bool {
 // its own, of code under test that act on one thing (see actsOn), such as
 // m.Set(1, 1) and m.Set(2, 2) on the receiver m, or ContextCounterAdd(ctx,
 // name, 100) and ContextCounterAdd(ctx, name, 20) on ctx, and a later
-// statement calls code under test that acts on it too: they build the state
-// the rest of the test observes, not cases to check.
+// statement calls code under test that acts on it too or reads one of the
+// fields the calls write: they build the state the rest of the test
+// observes, not cases to check.
 func buildsState(steps []step, indexes []int) bool {
+	later := steps[indexes[len(indexes)-1]+1:]
 	for shared := range steps[indexes[0]].setter {
 		if !slices.ContainsFunc(indexes, func(i int) bool { return !steps[i].setter[shared] }) &&
-			slices.ContainsFunc(steps[indexes[len(indexes)-1]+1:], func(later step) bool { return later.subjects[shared] }) {
+			slices.ContainsFunc(later, func(step step) bool { return step.subjects[shared] }) {
 			return true
+		}
+	}
+	for field := range steps[indexes[0]].setterFields {
+		if !slices.ContainsFunc(indexes, func(i int) bool { return !steps[i].setterFields[field] }) &&
+			observesWrittenField(later, field) {
+			return true
+		}
+	}
+	return false
+}
+
+func observesWrittenField(steps []step, field stateField) bool {
+	for _, later := range steps {
+		if later.fieldReads[field] {
+			return true
+		}
+		for overwrite := range later.fieldWrites {
+			if overwrite.root == field.root && (overwrite.path == field.path || strings.HasPrefix(field.path, overwrite.path+".")) {
+				return false
+			}
 		}
 	}
 	return false
@@ -684,15 +838,65 @@ func setsMockExpectation(pass *analysis.Pass, statement ast.Stmt, recorders map[
 }
 
 func isMockRecorder(pass *analysis.Pass, expr ast.Expr, recorders map[types.Object]bool) bool {
+	expr = ast.Unparen(expr)
 	if recorders[identObject(pass, expr)] {
 		return true
 	}
-	call, _ := ast.Unparen(expr).(*ast.CallExpr)
+	call, _ := expr.(*ast.CallExpr)
 	if call == nil {
 		return false
 	}
 	selector, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 	return selector != nil && len(call.Args) == 0 && selector.Sel.Name == "EXPECT"
+}
+
+func updateMockRecorders(pass *analysis.Pass, statement ast.Stmt, recorders map[types.Object]bool) {
+	update := func(targets, values []ast.Expr) {
+		next := map[types.Object]bool{}
+		for i, target := range targets {
+			if variable, ok := identObject(pass, ast.Unparen(target)).(*types.Var); ok && variable.Name() != "_" {
+				next[variable] = len(targets) == len(values) && isMockRecorder(pass, values[i], recorders)
+			}
+		}
+		for variable, recorder := range next {
+			if recorder {
+				recorders[variable] = true
+			} else {
+				delete(recorders, variable)
+			}
+		}
+	}
+	switch statement := statement.(type) {
+	case *ast.AssignStmt:
+		if statement.Tok == token.ASSIGN || statement.Tok == token.DEFINE {
+			update(statement.Lhs, statement.Rhs)
+		} else {
+			update(statement.Lhs, nil)
+		}
+	case *ast.DeclStmt:
+		if decl, ok := statement.Decl.(*ast.GenDecl); ok && decl.Tok == token.VAR {
+			for _, spec := range decl.Specs {
+				value := spec.(*ast.ValueSpec)
+				targets := make([]ast.Expr, len(value.Names))
+				for i, name := range value.Names {
+					targets[i] = name
+				}
+				update(targets, value.Values)
+			}
+		}
+	default:
+		inspectShallow(statement, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.AssignStmt:
+				update(node.Lhs, nil)
+			case *ast.RangeStmt:
+				if node.Tok == token.ASSIGN {
+					update([]ast.Expr{node.Key, node.Value}, nil)
+				}
+			}
+			return true
+		})
+	}
 }
 
 // shapeSeparator separates the parts of a statement's shape and inputs.
