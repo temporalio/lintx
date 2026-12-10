@@ -30,7 +30,8 @@ const constructorNameDoc = "Flags an exported function named New<X> whose first 
 	"it is named for what it constructs. A generic interface or result, whose instantiation is unknown, is " +
 	"implemented when the result has each of the interface's methods with the same number of parameters and " +
 	"results. A function returning another package's type, such as " +
-	"context.Context, constructs nothing of this package's and is not flagged."
+	"context.Context, constructs nothing of this package's and is not flagged. A suggestion is skipped if the name " +
+	"already exists or repeats adjacent words. Functions used only as providers in fx.Provide or fx.Annotate are exempt."
 
 // constructorRules describes the rules about constructors.
 func constructorRules() []entry {
@@ -45,6 +46,7 @@ func constructorRules() []entry {
 }
 
 func checkConstructorName(pass *analysis.Pass) {
+	providers := onlyFXProviders(pass)
 	for _, fn := range syntax.FuncDecls(syntax.Production(pass.Fset, pass.Files)) {
 		if fn.Recv != nil || !fn.Name.IsExported() || !strings.HasPrefix(fn.Name.Name, constructorPrefix) {
 			continue
@@ -60,11 +62,77 @@ func checkConstructorName(pass *analysis.Pass) {
 		eponymous := fn.Name.Name == constructorPrefix &&
 			(strings.EqualFold(typeName, pass.Pkg.Name()) || onlyExportedType(pass, object))
 		x := strings.TrimPrefix(fn.Name.Name, constructorPrefix)
-		if !namesType(x, exported) && !eponymous && !namesImplemented(pass, x, result) {
+		suggestion := constructorPrefix + exported
+		if !namesType(x, exported) && !eponymous && !namesImplemented(pass, x, result) &&
+			pass.Pkg.Scope().Lookup(suggestion) == nil && !repeatsWords(suggestion) && !providers[pass.TypesInfo.Defs[fn.Name]] {
 			pass.Reportf(fn.Name.Pos(), "%s returns %s; name it New%s, with any qualifier around or between its words",
 				fn.Name.Name, typeName, exported)
 		}
 	}
+}
+
+func repeatsWords(name string) bool {
+	words := camelWords(name)
+	for i := 1; i < len(words); i++ {
+		if words[i] == words[i-1] {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyFXProviders(pass *analysis.Pass) map[types.Object]bool {
+	const fxPath = "go.uber.org/fx"
+	providerRefs := map[*ast.Ident]bool{}
+	for _, file := range pass.Files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			fn := calleeFunc(pass, call)
+			args := call.Args
+			switch {
+			case isPackageFunc(fn, fxPath, "Provide"):
+			case isPackageFunc(fn, fxPath, "Annotate") && len(args) > 0:
+				args = args[:1]
+			default:
+				return true
+			}
+			for _, arg := range args {
+				if ident := providerIdent(arg); ident != nil {
+					providerRefs[ident] = true
+				}
+			}
+			return true
+		})
+	}
+	providers, otherUses := map[types.Object]bool{}, map[types.Object]bool{}
+	for ident, object := range pass.TypesInfo.Uses {
+		if fn, ok := object.(*types.Func); ok && fn.Pkg() == pass.Pkg && fn.Signature().Recv() == nil {
+			if providerRefs[ident] {
+				providers[fn] = true
+			} else {
+				otherUses[fn] = true
+			}
+		}
+	}
+	for object := range otherUses {
+		delete(providers, object)
+	}
+	return providers
+}
+
+func providerIdent(expr ast.Expr) *ast.Ident {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return expr
+	case *ast.IndexExpr:
+		return providerIdent(expr.X)
+	case *ast.IndexListExpr:
+		return providerIdent(expr.X)
+	}
+	return nil
 }
 
 // firstResult returns the type of a function's first result, or nil when
