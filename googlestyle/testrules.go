@@ -68,7 +68,8 @@ const testCompareCmpDoc = "In _test.go files, flags reflect.DeepEqual; an if con
 	"return it; a parameter, a field, another package's variable, or a call of another package's function other " +
 	"than go-cmp's own may, since its value is not seen. Field comparisons in a mock argument " +
 	"matcher's Matches(x any) bool method are not flagged, since such a matcher exists to match some fields on " +
-	"purpose; reflect.DeepEqual there still is."
+	"purpose; reflect.DeepEqual there still is. Explicit testing or testify failure calls count directly or through " +
+	"statically resolved helpers declared in the package."
 
 func testRules() []entry {
 	return []entry{
@@ -770,6 +771,7 @@ func isCodeUnderTest(pass *analysis.Pass, fn *types.Func) bool {
 }
 
 func checkCompareCmp(pass *analysis.Pass) {
+	bodies := syntax.FunctionBodies(pass.TypesInfo, pass.Files)
 	for _, file := range syntax.Tests(pass.Fset, pass.Files) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
@@ -782,7 +784,7 @@ func checkCompareCmp(pass *analysis.Pass) {
 				checkCompareCall(pass, node)
 			case *ast.IfStmt:
 				if fieldComparisons(node.Cond) >= minFieldComparisons &&
-					(reportsTestFailure(pass, node.Body) || node.Else != nil && reportsTestFailure(pass, node.Else)) {
+					(reportsTestFailure(pass, bodies, node.Body) || node.Else != nil && reportsTestFailure(pass, bodies, node.Else)) {
 					pass.Reportf(node.Cond.Pos(), "compare the whole values with cmp.Diff instead of field by field")
 				}
 			}
@@ -791,18 +793,47 @@ func checkCompareCmp(pass *analysis.Pass) {
 	}
 }
 
-func reportsTestFailure(pass *analysis.Pass, branch ast.Stmt) bool {
+func reportsTestFailure(pass *analysis.Pass, bodies map[types.Object]*ast.BlockStmt, branch ast.Stmt) bool {
+	seen := map[*types.Func]bool{}
 	failure := false
-	inspectShallow(branch, func(node ast.Node) bool {
-		if call, ok := node.(*ast.CallExpr); ok {
-			switch testingMethodCall(pass, call) {
-			case "Error", "Errorf", "Fail", "FailNow", "Fatal", "Fatalf":
-				failure = true
+	var visit func(ast.Node) bool
+	visit = func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if failure || !ok {
+			return !failure
+		}
+		fn := calleeFunc(pass, call)
+		if isTestFailure(pass, call, fn) {
+			failure = true
+			return false
+		}
+		if fn != nil {
+			fn = fn.Origin()
+			if body := bodies[fn]; body != nil && !seen[fn] {
+				seen[fn] = true
+				inspectShallow(body, visit)
 			}
 		}
+
 		return !failure
-	})
+	}
+	inspectShallow(branch, visit)
 	return failure
+}
+
+func isTestFailure(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func) bool {
+	switch testingMethodCall(pass, call) {
+	case "Error", "Errorf", "Fail", "FailNow", "Fatal", "Fatalf":
+		return true
+	}
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != requirePath && fn.Pkg().Path() != assertPath {
+		return false
+	}
+	switch fn.Name() {
+	case "Fail", "Failf", "FailNow", "FailNowf":
+		return true
+	}
+	return false
 }
 
 // isMatcherMethod reports whether the declaration is a Matches(x any) bool

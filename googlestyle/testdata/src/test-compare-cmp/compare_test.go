@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/testing/protocmp"
 )
 
@@ -156,4 +157,23 @@ func TestCompareInSubtest(t *testing.T) {
 			t.Fatalf("got %v, want %v", got, want)
 		}
 	})
+}
+
+func TestCompareWithRequireFailure(t *testing.T) {
+	got, want := Plain{Name: "first"}, Plain{Name: "second"}
+	if got.Name != want.Name || got.Age != want.Age { // want "compare the whole values with cmp.Diff"
+		require.FailNow(t, "mismatch")
+	}
+}
+
+func TestCompareWithFailureHelper(t *testing.T) {
+	got, want := Plain{Name: "first"}, Plain{Name: "second"}
+	if got.Name != want.Name || got.Age != want.Age { // want "compare the whole values with cmp.Diff"
+		failComparison(t)
+	}
+}
+
+func failComparison(t *testing.T) {
+	t.Helper()
+	t.Fatal("mismatch")
 }
