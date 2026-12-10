@@ -30,6 +30,8 @@ func (s *ryerSuite) TestAnalyzers() {
 		ruletest.Case{Rule: "signal-notify-context", Patterns: []string{
 			"notify/inmain", "notify/inrun", "notify/missing", "notify/norun", "notify/notify", "notify/nomain", "notify/lib",
 			"notify/generator", "notify/server", "notify/twofiles", "notify/wrapper",
+			"notify/discarded", "notify/reassigned", "notify/reachable", "notify/replaced", "notify/inline", "notify/async",
+			"notify/incidental", "notify/bypass",
 		}},
 		ruletest.Case{Rule: "new-server", Patterns: []string{"newserver/ok", "newserver/bad", "newserver/nohttp", "newserver/grpc", "newserver/foreign"}},
 		ruletest.Case{Rule: "routes-file", Patterns: []string{"routes/app", "routes/single", "routes/pair"}},
