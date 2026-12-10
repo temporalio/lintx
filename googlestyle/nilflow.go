@@ -66,9 +66,10 @@ func (f *nilFacts) nonNilAtReturn(scope ast.Node, body *ast.BlockStmt, ret *ast.
 			case *ast.ValueSpec:
 				values = storedIn(f.pass, node.Names, node.Values, variable)
 			}
-			if len(values) == 1 {
+			if len(values) > 0 {
+				value := values[len(values)-1]
 				assigned[node] = possiblyNil
-				if values[0] != nil && f.neverNil(values[0]) {
+				if value != nil && f.neverNil(value) {
 					assigned[node] = nonNil
 				}
 			}
