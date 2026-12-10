@@ -40,7 +40,7 @@ const testTableDrivenDoc = "Flags a Test function when three or more of its top-
 	"literal that only picks which result to look at, such as the key in f[\"phase\"].AsString(), is not an input: " +
 	"statements that call it identically and differ only in an expected value, such as assert.Equal(t, 0, " +
 	"counter.Load()) and then assert.Equal(t, 1, counter.Load()), observe one thing change rather than run it on " +
-	"different inputs. Not counted: statements that set a mock's expectations (they call a method named EXPECT), " +
+	"different inputs. Not counted: statements that set a mock's expectations (they call a method named EXPECT or use a recorder saved from one), " +
 	"and statements of a scenario, whose steps depend on the state the previous ones left, so they are not " +
 	"independent cases: a statement of another shape between the first and last of them calls a method on, or " +
 	"reads, such as require.Len(t, c.Slots, 1) between c.Release calls, a receiver rooted in the same variable " +
@@ -57,7 +57,7 @@ const testTableDrivenDoc = "Flags a Test function when three or more of its top-
 	"a later one reads, as in data = apply(data, 1) and then data = apply(data, 2); or each is nothing but a call " +
 	"of code under test acting on one thing, a method's receiver or an argument that is a variable of a type other " +
 	"than a basic one, such as m.Set(1, 1) on m or ContextCounterAdd(ctx, name, 100) on ctx, and a later statement " +
-	"calls code under test acting on it too, so they build the state it observes."
+	"observes it directly or through code under test, so they build the state it observes."
 
 // testCompareCmpDoc explains what test-compare-cmp flags.
 const testCompareCmpDoc = "In _test.go files, flags reflect.DeepEqual; an if condition joining two or more comparisons of the same " +
@@ -333,11 +333,19 @@ func repeatedLogic(pass *analysis.Pass, statements []ast.Stmt) int {
 	steps := make([]step, len(statements))
 	byShape := map[string][]int{}
 	sources := derivedFrom(pass, statements)
+	recorders := map[types.Object]bool{}
 	bodies := syntax.FunctionBodies(pass.TypesInfo, pass.Files)
 	for i, statement := range statements {
 		steps[i] = describeStep(pass, sources, bodies, statement)
-		if callsCodeUnderTest(pass, statement) && !setsMockExpectation(statement) {
+		if callsCodeUnderTest(pass, statement) && !setsMockExpectation(pass, statement, recorders) {
 			byShape[steps[i].shape] = append(byShape[steps[i].shape], i)
+		}
+		if assign, ok := statement.(*ast.AssignStmt); ok && len(assign.Lhs) == len(assign.Rhs) {
+			for j, target := range assign.Lhs {
+				if object := identObject(pass, target); object != nil {
+					recorders[object] = isMockRecorder(pass, assign.Rhs[j], recorders)
+				}
+			}
 		}
 	}
 	most := 0
@@ -415,6 +423,11 @@ func describeStep(pass *analysis.Pass, sources map[types.Object][]types.Object, 
 	described := step{shape: shape, subjects: map[string]bool{}, objects: map[types.Object]bool{}, mutated: map[types.Object]bool{}}
 	var inputs strings.Builder
 	inspectShallow(statement, func(node ast.Node) bool {
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			if selection := pass.TypesInfo.Selections[selector]; selection != nil && selection.Kind() == types.FieldVal {
+				described.subjects[types.ExprString(selector.X)] = true
+			}
+		}
 		call, _ := node.(*ast.CallExpr)
 		if call == nil {
 			return true
@@ -654,18 +667,31 @@ func interleaved(steps []step, shape string, indexes []int) bool {
 }
 
 // setsMockExpectation reports whether the statement, outside function
-// literals, calls a mock's EXPECT method: it sets up a test double rather
-// than running code under test.
-func setsMockExpectation(statement ast.Stmt) bool {
+// literals, calls a mock's EXPECT method or a method on a saved recorder:
+// it sets up a test double rather than running code under test.
+func setsMockExpectation(pass *analysis.Pass, statement ast.Stmt, recorders map[types.Object]bool) bool {
 	found := false
 	inspectShallow(statement, func(node ast.Node) bool {
-		if call, ok := node.(*ast.CallExpr); ok && len(call.Args) == 0 {
+		if call, ok := node.(*ast.CallExpr); ok {
 			selector, _ := call.Fun.(*ast.SelectorExpr)
-			found = found || selector != nil && selector.Sel.Name == "EXPECT"
+			found = found || selector != nil && (len(call.Args) == 0 && selector.Sel.Name == "EXPECT" ||
+				recorders[identObject(pass, selector.X)])
 		}
 		return !found
 	})
 	return found
+}
+
+func isMockRecorder(pass *analysis.Pass, expr ast.Expr, recorders map[types.Object]bool) bool {
+	if recorders[identObject(pass, expr)] {
+		return true
+	}
+	call, _ := ast.Unparen(expr).(*ast.CallExpr)
+	if call == nil {
+		return false
+	}
+	selector, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	return selector != nil && len(call.Args) == 0 && selector.Sel.Name == "EXPECT"
 }
 
 // shapeSeparator separates the parts of a statement's shape and inputs.

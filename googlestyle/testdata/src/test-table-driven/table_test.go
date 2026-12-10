@@ -348,3 +348,28 @@ func TestReleaseUnobserved(t *testing.T) { // want `3 statements run the same lo
 	require.Len(t, other.Slots, 0)
 	c.Release("b")
 }
+
+func TestSavedMockRecorder(t *testing.T) {
+	mock := &Mock{}
+	recorder := mock.EXPECT()
+	recorder.Fetch(1).Return(1)
+	recorder.Fetch(2).Return(2)
+	recorder.Fetch(3).Return(3)
+}
+
+func TestSetupBeforeFieldAssertion(t *testing.T) {
+	counter := &Counter{}
+	counter.Set(1, 1)
+	counter.Set(2, 2)
+	counter.Set(3, 3)
+	require.Equal(t, 6, counter.n)
+}
+
+func TestIndependentCallsAfterMockSetup(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	mock := &Mock{}
+	recorder := mock.EXPECT()
+	recorder.Fetch(1).Return(1)
+	require.Equal(t, 3, add(1, 2))
+	require.Equal(t, 4, add(2, 2))
+	require.Equal(t, 5, add(3, 2))
+}
