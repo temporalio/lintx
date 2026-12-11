@@ -84,11 +84,6 @@ func testRules() []entry {
 			doc:   testCompareCmpDoc,
 			check: checkCompareCmp,
 		},
-		{
-			info:  info("no-assertion-library", googleStyle, "no assertion libraries in tests"),
-			doc:   "Flags imports of testify's assert and require, gotest.tools assert, gomega, goconvey, matryer/is, quicktest and go-playground/assert.",
-			check: checkAssertionLibrary,
-		},
 	}
 }
 
@@ -1199,30 +1194,4 @@ func sameFieldComparison(binary *ast.BinaryExpr) int {
 		return 1
 	}
 	return 0
-}
-
-// assertionLibraries are the import paths of assertion libraries.
-func assertionLibraries() []string {
-	return []string{
-		"github.com/stretchr/testify/assert",
-		requirePath,
-		"gotest.tools/assert",
-		"gotest.tools/v3/assert",
-		"github.com/onsi/gomega",
-		"github.com/smartystreets/goconvey/convey",
-		"github.com/matryer/is",
-		"github.com/frankban/quicktest",
-		"github.com/go-playground/assert/v2",
-	}
-}
-
-func checkAssertionLibrary(pass *analysis.Pass) {
-	for _, file := range syntax.Handwritten(pass.Files) {
-		for _, spec := range file.Imports {
-			path, err := strconv.Unquote(spec.Path.Value)
-			if err == nil && slices.Contains(assertionLibraries(), path) {
-				pass.Reportf(spec.Pos(), "compare with cmp and report with t.Errorf instead of importing %s", path)
-			}
-		}
-	}
 }

@@ -16,7 +16,6 @@
 //   - constructor_name: a constructor of type T is named NewT, or New for the package's own type
 //   - test_table_driven: prefer table-driven tests for many inputs to the same logic
 //   - test_compare_cmp: compare structs with cmp.Diff and protos with protocmp, not hand-written field checks
-//   - no_assertion_library: no assertion libraries in tests
 //   - errorf_wrap_last: put %w at the end: "...: %w"
 //   - error_compare_is: compare errors with errors.Is and errors.As, never == or a type assertion
 //   - error_typed_nil: do not return a typed nil pointer as an error
