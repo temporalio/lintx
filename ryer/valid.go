@@ -6,11 +6,10 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
-
-	"github.com/temporalio/lintx/internal/syntax"
 )
 
 const (
@@ -20,8 +19,8 @@ const (
 
 func checkValidMethod(pass *analysis.Pass) {
 	files := httpFiles(pass)
-	decoded := decodeTargets(pass, files)
-	encoded := encodeTargets(pass, files)
+	decoded := jsonTargets(pass, files, decodeJSON)
+	encoded := jsonTargets(pass, files, encodeJSON)
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			if spec, ok := n.(*ast.TypeSpec); ok {
@@ -32,64 +31,243 @@ func checkValidMethod(pass *analysis.Pass) {
 	}
 }
 
-// decodeTargets returns the named types the files decode JSON into: the
-// target of json.Unmarshal or (*json.Decoder).Decode, or a type argument
-// of a generic function that takes an *http.Request, such as decode[T].
-func decodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
+type jsonOperation int
+
+const (
+	decodeJSON jsonOperation = iota
+	encodeJSON
+)
+
+// jsonTargets returns named types passed to JSON decoders or encoders,
+// including concrete arguments for type parameters used by local generic
+// helpers. Imported generic decoders are inferred from *http.Request arguments.
+func jsonTargets(pass *analysis.Pass, files []*ast.File, operation jsonOperation) map[types.Object]bool {
+	type parameterUse struct {
+		param       *types.TypeParam
+		addressable bool
+	}
+	type genericCall struct {
+		params *types.TypeParamList
+		args   *types.TypeList
+	}
 	targets := map[types.Object]bool{}
-	record := func(t types.Type) {
-		if named := syntax.NamedOf(t); named != nil {
+	used := map[parameterUse]bool{}
+	recordNamed := func(t types.Type, _ bool) {
+		if named, ok := t.(*types.Named); ok {
 			targets[named.Obj()] = true
 		}
 	}
+	record := func(t types.Type, addressable bool) {
+		walkJSONType(t, operation, addressable, func(t types.Type, addressable bool) {
+			recordNamed(t, addressable)
+			if param, ok := t.(*types.TypeParam); ok {
+				used[parameterUse{param, addressable}] = true
+			}
+		})
+	}
+	var genericCalls []genericCall
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			callee := typeutil.Callee(pass.TypesInfo, call)
-			switch {
-			case (qualified{Package: jsonPath, Name: "Unmarshal"}).PackageLevel(callee):
-				record(argType(pass, call, 1))
-			case (qualified{Package: jsonPath, Name: "Decode"}).Is(callee):
-				record(argType(pass, call, 0))
-			case takesRequest(pass, call):
-				instance := pass.TypesInfo.Instances[funcName(call.Fun)]
+			callee, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
+			if !ok {
+				return true
+			}
+			if i, ok := operation.targetArgument(callee); ok {
+				record(argType(pass, call, i), false)
+			}
+			instance := pass.TypesInfo.Instances[funcName(call.Fun)]
+			if instance.TypeArgs.Len() == 0 {
+				return true
+			}
+			if callee.Pkg() == pass.Pkg {
+				genericCalls = append(genericCalls, genericCall{callee.Origin().Signature().TypeParams(), instance.TypeArgs})
+			} else if operation == decodeJSON && takesRequest(pass, call) {
 				for t := range instance.TypeArgs.Types() {
-					record(t)
+					walkJSONType(t, operation, true, recordNamed)
 				}
 			}
 			return true
 		})
 	}
+	for previous := -1; previous != len(used); {
+		previous = len(used)
+		for _, call := range genericCalls {
+			for i := range min(call.args.Len(), call.params.Len()) {
+				for _, addressable := range []bool{false, true} {
+					if used[parameterUse{call.params.At(i), addressable}] {
+						record(call.args.At(i), addressable)
+					}
+				}
+			}
+		}
+	}
 	return targets
 }
 
-// encodeTargets returns the named types the files encode as JSON: the
-// first argument of json.Marshal, json.MarshalIndent or
-// (*json.Encoder).Encode. A request type the program encodes is one it
-// sends, not one it receives.
-func encodeTargets(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
-	targets := map[types.Object]bool{}
-	encoders := []qualified{{Package: jsonPath, Name: "Marshal"}, {Package: jsonPath, Name: "MarshalIndent"}, {Package: jsonPath, Name: "Encode"}}
-	for _, file := range files {
-		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			callee := typeutil.Callee(pass.TypesInfo, call)
-			if !slices.ContainsFunc(encoders, func(encoder qualified) bool { return encoder.Is(callee) }) {
-				return true
-			}
-			if named := syntax.NamedOf(argType(pass, call, 0)); named != nil {
-				targets[named.Obj()] = true
-			}
-			return true
-		})
+func (operation jsonOperation) targetArgument(callee *types.Func) (int, bool) {
+	if callee.Pkg() == nil || callee.Pkg().Path() != jsonPath {
+		return 0, false
 	}
-	return targets
+	if operation == decodeJSON {
+		switch callee.Name() {
+		case "Unmarshal":
+			return 1, true
+		case "Decode":
+			return 0, true
+		}
+	} else {
+		switch callee.Name() {
+		case "Marshal", "MarshalIndent", "Encode":
+			return 0, true
+		}
+	}
+	return 0, false
+}
+
+func walkJSONType(t types.Type, operation jsonOperation, addressable bool, visit func(types.Type, bool)) {
+	var seen, seenAddressable typeutil.Map
+	var walk func(types.Type, bool)
+	walk = func(t types.Type, addressable bool) {
+		if t == nil {
+			return
+		}
+		t = types.Unalias(t)
+		visited := &seen
+		if addressable {
+			visited = &seenAddressable
+		}
+		if visited.At(t) != nil {
+			return
+		}
+		visited.Set(t, true)
+		visit(t, addressable)
+		underlying := t.Underlying()
+		if _, pointer := underlying.(*types.Pointer); !pointer && operation.hasCustomCodec(t, addressable) {
+			return
+		}
+		switch shape := underlying.(type) {
+		case *types.Pointer:
+			walk(shape.Elem(), true)
+		case *types.Slice:
+			walk(shape.Elem(), true)
+		case *types.Array:
+			walk(shape.Elem(), addressable)
+		case *types.Map:
+			walk(shape.Elem(), operation == decodeJSON)
+		case *types.Struct:
+			for _, field := range selectedJSONFields(t, addressable) {
+				walk(field.typ, field.addressable)
+			}
+		}
+	}
+	walk(t, addressable)
+}
+
+func (operation jsonOperation) hasCustomCodec(t types.Type, addressable bool) bool {
+	names := []string{"MarshalJSON", "MarshalText"}
+	if operation == decodeJSON {
+		names = []string{"UnmarshalJSON", "UnmarshalText"}
+	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		obj, _, _ := types.LookupFieldOrMethod(t, addressable, nil, name)
+		method, ok := obj.(*types.Func)
+		if !ok {
+			return false
+		}
+		sig := method.Signature()
+		errType := types.Universe.Lookup("error").Type()
+		bytesType := types.NewSlice(types.Typ[types.Byte])
+		if operation == decodeJSON {
+			return sig.Params().Len() == 1 && types.Identical(sig.Params().At(0).Type(), bytesType) &&
+				sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), errType)
+		}
+		return sig.Params().Len() == 0 && sig.Results().Len() == 2 &&
+			types.Identical(sig.Results().At(0).Type(), bytesType) && types.Identical(sig.Results().At(1).Type(), errType)
+	})
+}
+
+type jsonField struct {
+	typ         types.Type
+	addressable bool
+	depth       int
+	tagged      bool
+	ambiguous   bool
+}
+
+// selectedJSONFields resolves names breadth-first. At the shallowest depth,
+// explicit JSON names take precedence and ties at the same priority are ignored.
+func selectedJSONFields(t types.Type, addressable bool) map[string]jsonField {
+	type fieldScope struct {
+		addressable bool
+		repeated    bool
+	}
+	selected := map[string]jsonField{}
+	seen := map[types.Type]bool{}
+	current := map[types.Type]fieldScope{t: {addressable: addressable}}
+	for depth := 0; len(current) > 0; depth++ {
+		next := map[types.Type]fieldScope{}
+		for typ, scope := range current {
+			if seen[typ] {
+				continue
+			}
+			seen[typ] = true
+			structure := typ.Underlying().(*types.Struct)
+			for i := range structure.NumFields() {
+				field := structure.Field(i)
+				fieldType := types.Unalias(field.Type())
+				pointer, indirect := fieldType.(*types.Pointer)
+				if indirect {
+					fieldType = types.Unalias(pointer.Elem())
+				}
+				_, isStruct := fieldType.Underlying().(*types.Struct)
+				if !field.Exported() && !(field.Embedded() && isStruct) {
+					continue
+				}
+				tag := reflect.StructTag(structure.Tag(i)).Get("json")
+				if tag == "-" {
+					continue
+				}
+				name, _, _ := strings.Cut(tag, ",")
+				tagged := validJSONFieldName(name)
+				if !tagged && field.Embedded() && isStruct {
+					existing, repeated := next[fieldType]
+					next[fieldType] = fieldScope{scope.addressable || indirect || existing.addressable, repeated}
+					continue
+				}
+				if !tagged {
+					name = field.Name()
+				}
+				existing, exists := selected[name]
+				switch {
+				case !exists || existing.depth == depth && tagged && !existing.tagged:
+					selected[name] = jsonField{field.Type(), scope.addressable, depth, tagged, scope.repeated}
+				case existing.depth == depth && tagged == existing.tagged:
+					existing.ambiguous = true
+					selected[name] = existing
+				}
+			}
+		}
+		current = next
+	}
+	for name, field := range selected {
+		if field.ambiguous {
+			delete(selected, name)
+		}
+	}
+	return selected
+}
+
+func validJSONFieldName(name string) bool {
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", r) {
+			return false
+		}
+	}
+	return name != ""
 }
 
 // argType returns the type of the call's argument at index i, reading it

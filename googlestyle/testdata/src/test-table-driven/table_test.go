@@ -188,27 +188,27 @@ func TestIndependentAssignments(t *testing.T) { // want `3 statements run the sa
 // TestSetup builds a counter's state, then checks it.
 func TestSetup(t *testing.T) {
 	m := &Counter{}
-	m.Set(1, 1)
-	m.Set(2, 2)
-	m.Set(3, 3)
-	require.Equal(t, 6, m.Sum())
+	m.Add(1, 1)
+	m.Add(2, 2)
+	m.Add(3, 3)
+	require.Equal(t, 12, m.Sum())
 }
 
 func TestSettersUnobserved(t *testing.T) { // want `3 statements run the same logic on different literal inputs; make the test table-driven`
 	m := &Counter{}
 	other := &Counter{}
-	m.Set(1, 1)
-	m.Set(2, 2)
-	m.Set(3, 3)
+	m.Add(1, 1)
+	m.Add(2, 2)
+	m.Add(3, 3)
 	require.Equal(t, 0, other.Sum())
 }
 
 func TestSettersOnMany(t *testing.T) { // want `3 statements run the same logic on different literal inputs; make the test table-driven`
 	ms := []*Counter{{}, {}, {}}
-	ms[0].Set(1, 1)
-	ms[1].Set(2, 2)
-	ms[2].Set(3, 3)
-	require.Equal(t, 0, ms[0].Sum())
+	ms[0].Add(1, 1)
+	ms[1].Add(2, 2)
+	ms[2].Add(3, 3)
+	require.Equal(t, 2, ms[0].Sum())
 }
 
 func TestBareCalls(t *testing.T) { // want `3 statements run the same logic on different literal inputs; make the test table-driven`
@@ -347,4 +347,110 @@ func TestReleaseUnobserved(t *testing.T) { // want `3 statements run the same lo
 	c.Release("a")
 	require.Len(t, other.Slots, 0)
 	c.Release("b")
+}
+
+func TestSavedMockRecorder(t *testing.T) {
+	mock := &Mock{}
+	recorder := mock.EXPECT()
+	recorder.Fetch(1).Return(1)
+	recorder.Fetch(2).Return(2)
+	recorder.Fetch(3).Return(3)
+}
+
+func TestOverwrittenMockRecorder(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	mock := &Mock{}
+	recorder := mock.EXPECT()
+	recorder, _ = realReceiver()
+	recorder.Fetch(1).Return(1)
+	recorder.Fetch(2).Return(2)
+	recorder.Fetch(3).Return(3)
+}
+
+func TestSwappedMockRecorder(t *testing.T) {
+	mock := &Mock{}
+	recorder, other := mock.EXPECT(), &Recorder{}
+	recorder, other = other, recorder
+	other.Fetch(1).Return(1)
+	other.Fetch(2).Return(2)
+	other.Fetch(3).Return(3)
+}
+
+func TestDeclaredMockRecorder(t *testing.T) {
+	mock := &Mock{}
+	var recorder = mock.EXPECT()
+	recorder.Fetch(1).Return(1)
+	recorder.Fetch(2).Return(2)
+	recorder.Fetch(3).Return(3)
+}
+
+func TestSetupBeforeFieldAssertion(t *testing.T) {
+	counter := &Counter{}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	require.Equal(t, 12, counter.n)
+}
+
+func TestSetupBeforeUnchangedFieldAssertion(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	counter := &Counter{label: "queue"}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	require.Equal(t, "queue", counter.label)
+}
+
+type nestedCounter struct {
+	*Counter
+	n int
+}
+
+func TestSetupBeforePromotedFieldAssertion(t *testing.T) {
+	counter := &nestedCounter{Counter: &Counter{}}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	require.Equal(t, 12, counter.Counter.n)
+}
+
+func TestSetupBeforeShadowingFieldAssertion(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	counter := &nestedCounter{Counter: &Counter{}, n: 8}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	require.Equal(t, 8, counter.n)
+}
+
+func TestSetupOnReceiverCopies(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	counter := &Counter{n: 8}
+	counter.AddToCopy(1, 1)
+	counter.AddToCopy(2, 2)
+	counter.AddToCopy(3, 3)
+	require.Equal(t, 8, counter.n)
+}
+
+func TestSetupBeforeReceiverReset(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	counter := &Counter{}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	counter = &Counter{}
+	require.Equal(t, 0, counter.n)
+}
+
+func TestSetupBeforeFieldReset(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	counter := &Counter{}
+	counter.Add(1, 1)
+	counter.Add(2, 2)
+	counter.Add(3, 3)
+	counter.n = 0
+	require.Equal(t, 0, counter.n)
+}
+
+func TestIndependentCallsAfterMockSetup(t *testing.T) { // want "3 statements run the same logic on different literal inputs"
+	mock := &Mock{}
+	recorder := mock.EXPECT()
+	recorder.Fetch(1).Return(1)
+	require.Equal(t, 3, add(1, 2))
+	require.Equal(t, 4, add(2, 2))
+	require.Equal(t, 5, add(3, 2))
 }

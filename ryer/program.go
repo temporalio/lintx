@@ -170,32 +170,6 @@ func allowedInMain(callee, run types.Object) bool {
 	return false
 }
 
-func checkNotifyContext(pass *analysis.Pass, runName string) {
-	if pass.Pkg.Name() != mainName {
-		return
-	}
-	notify := qualified{Package: signalPath, Name: "Notify"}
-	for _, file := range syntax.Handwritten(pass.Files) {
-		ast.Inspect(file, func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpr); ok && called(notify, pass, call) {
-				pass.Reportf(call.Pos(), "use signal.NotifyContext so that termination cancels the context run receives")
-			}
-			return true
-		})
-	}
-	mainDecl, ok := findFunc(pass, mainName)
-	if !ok || !hasWorkToCancel(pass) {
-		return
-	}
-	if callsNotifyContext(pass, mainDecl) {
-		return
-	}
-	if runDecl, ok := findFunc(pass, runName); ok && callsNotifyContext(pass, runDecl) {
-		return
-	}
-	pass.Reportf(mainDecl.Name.Pos(), "handle termination with signal.NotifyContext in main or %s", runName)
-}
-
 // servers are the net and net/http functions and methods that listen or
 // serve until stopped.
 func servers() []qualified {

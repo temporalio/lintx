@@ -80,9 +80,13 @@ const noConstructorGoroutineDoc = "Flags go statements directly in the body of i
 	"is not flagged. Function literals in the body are not followed, since they may run later. Nor is a goroutine " +
 	"that waits for a stop signal a method of the package gives, so its end is evident: the function literal or " +
 	"the package's function or method that the go statement runs receives from a struct field (as in <-p.stopCh, a " +
-	"select case included) that a method closes with close(p.stopCh), or calls Done on a struct field stored from " +
-	"the same variable declaration as a function field a method calls, as stopCtx and stopFn are stored from " +
-	"stopCtx, stopFn := context.WithCancel(...) and Stop calls s.stopFn(). Nor is a goroutine whose lifetime a " +
+	"select case included) that a method closes with close(p.stopCh). It may also exit after receiving from Done " +
+	"on a context derived in the constructor by a context.WithCancel, WithDeadline or WithTimeout call or its " +
+	"cause variant. The constructor must store the associated cancel function on the returned instance in a " +
+	"field a method calls, as in Stop calling s.stopFn(). The goroutine may receive the context as an argument, " +
+	"capture it or read it from the returned instance. The check follows direct constructor stores and returns, " +
+	"and examines the receive and exit path in the goroutine's own body, assuming calls there return. " +
+	"Nor is a goroutine whose lifetime a " +
 	"test cleanup bounds: the go statement uses a local variable declared in the same statement as one that the " +
 	"argument of a testing Cleanup call in the body uses, such as a done channel the cleanup waits on, or the " +
 	"context whose cancel function the cleanup calls, so the goroutine's end is evident, as the Google guide's " +
@@ -888,134 +892,11 @@ func isFuncName(pass *analysis.Pass, ident *ast.Ident) bool {
 	return ok
 }
 
-func checkConstructorGoroutine(pass *analysis.Pass) {
-	bodies := syntax.FunctionBodies(pass.TypesInfo, pass.Files)
-	signals := stopSignals(pass)
-	for _, file := range syntax.Handwritten(pass.Files) {
-		for _, decl := range file.Decls {
-			fn, _ := decl.(*ast.FuncDecl)
-			if fn == nil || fn.Body == nil || !isConstructor(fn) {
-				continue
-			}
-			declarations := localDeclarations(pass, fn.Body)
-			cleanups := cleanupDeclarations(pass, fn.Body, declarations)
-			inspectShallow(fn.Body, func(node ast.Node) bool {
-				statement, ok := node.(*ast.GoStmt)
-				if ok && !sharesDeclaration(mentionedDeclarations(pass, statement.Call, declarations), cleanups) &&
-					!awaitsStop(pass, syntax.GoroutineBody(pass.TypesInfo, bodies, statement), signals) {
-					pass.Reportf(statement.Pos(), "%s starts a goroutine; let the caller start it", fn.Name.Name)
-				}
-				return true
-			})
-		}
-	}
-}
-
-// stopSignals returns the struct fields that a method of the package uses to
-// stop something: channel fields it closes, as Stop closes p.stopCh, and
-// fields stored from the same declaration as a function field it calls, as
-// stopCtx and stopFn are stored from stopCtx, stopFn :=
-// context.WithCancel(...) and InitiateShutdown calls pool.stopFn().
-func stopSignals(pass *analysis.Pass) map[*types.Var]bool {
-	signals := map[*types.Var]bool{}
-	called := map[*types.Var]bool{}
-	for _, decl := range syntax.FuncDecls(pass.Files) {
-		if decl.Recv == nil {
-			continue
-		}
-		ast.Inspect(decl.Body, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok {
-				if isBuiltinCall(pass, call, "close") {
-					signals[fieldOf(pass, call.Args[0])] = true
-				}
-				called[fieldOf(pass, call.Fun)] = true
-			}
-			return true
-		})
-	}
-	origins := fieldOrigins(pass)
-	for function := range called {
-		for field, from := range origins {
-			if slices.ContainsFunc(origins[function], func(origin ast.Node) bool { return slices.Contains(from, origin) }) {
-				signals[field] = true
-			}
-		}
-	}
-	delete(signals, nil)
-	return signals
-}
-
-// fieldOrigins maps each struct field to the declarations of the local
-// variables stored in it, by a keyed struct literal or by assignment.
-func fieldOrigins(pass *analysis.Pass) map[*types.Var][]ast.Node {
-	origins := map[*types.Var][]ast.Node{}
-	for _, decl := range syntax.FuncDecls(pass.Files) {
-		declarations := localDeclarations(pass, decl.Body)
-		record := func(field *types.Var, value ast.Expr) {
-			if origin, ok := declarations[pass.TypesInfo.Uses[identOf(value)]]; ok && field != nil && field.IsField() {
-				origins[field] = append(origins[field], origin)
-			}
-		}
-		ast.Inspect(decl.Body, func(node ast.Node) bool {
-			switch node := node.(type) {
-			case *ast.KeyValueExpr:
-				key, _ := pass.TypesInfo.Uses[identOf(node.Key)].(*types.Var)
-				record(key, node.Value)
-			case *ast.AssignStmt:
-				for i, target := range node.Lhs {
-					if len(node.Rhs) == len(node.Lhs) {
-						record(fieldOf(pass, target), node.Rhs[i])
-					}
-				}
-			}
-			return true
-		})
-	}
-	return origins
-}
-
-// fieldOf returns the struct field a selector expression selects, or nil.
-func fieldOf(pass *analysis.Pass, expr ast.Expr) *types.Var {
-	selector, _ := ast.Unparen(expr).(*ast.SelectorExpr)
-	if selector == nil {
-		return nil
-	}
-	field, _ := pass.TypesInfo.Uses[selector.Sel].(*types.Var)
-	return field
-}
-
-// awaitsStop reports whether a goroutine's body waits for a stop signal: it
-// receives from one, or calls Done on one that is a context. The goroutine
-// then ends when a method of the type stops it, which makes its lifetime
-// evident, as the Google guide's goroutine lifetimes section asks.
-func awaitsStop(pass *analysis.Pass, body *ast.BlockStmt, signals map[*types.Var]bool) bool {
-	if body == nil {
-		return false
-	}
-	found := false
-	ast.Inspect(body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.UnaryExpr:
-			found = found || node.Op == token.ARROW && signals[fieldOf(pass, node.X)]
-		case *ast.CallExpr:
-			selector, _ := node.Fun.(*ast.SelectorExpr)
-			found = found || selector != nil && isContextDone(calleeFunc(pass, node)) && signals[fieldOf(pass, selector.X)]
-		}
-		return true
-	})
-	return found
-}
-
-// isContextDone reports whether fn is context.Context's Done method.
-func isContextDone(fn *types.Func) bool {
-	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "context" && fn.Name() == "Done"
-}
-
 // localDeclarations maps each variable declared in the body to the
 // statement declaring it. Variables declared together, such as the context
 // and cancel function of ctx, cancel := context.WithCancel(parent), belong
 // together.
-func localDeclarations(pass *analysis.Pass, body *ast.BlockStmt) map[types.Object]ast.Node {
+func localDeclarations(pass *analysis.Pass, body ast.Node) map[types.Object]ast.Node {
 	declarations := map[types.Object]ast.Node{}
 	ast.Inspect(body, func(node ast.Node) bool {
 		switch node := node.(type) {

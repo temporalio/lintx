@@ -11,6 +11,8 @@ func Len(t any, object any, length int, msgAndArgs ...any) {}
 // NoError asserts that err is nil.
 func NoError(t any, err error, msgAndArgs ...any) {}
 
+func FailNow(t any, failureMessage string, msgAndArgs ...any) {}
+
 // Assertions asserts on a test it holds.
 type Assertions struct{}
 

@@ -106,8 +106,12 @@ func entryRules() []entry {
 		},
 		{
 			info: info(notifyContextID, serviceSource, "handle termination with signal.NotifyContext in run"),
-			doc: "In package main, flags every call to signal.Notify, and flags func main when neither main " +
-				"nor run calls signal.NotifyContext. Calling it in main is accepted because main does nothing " +
+			doc: "In package main, checks signal.Notify in main, run, and package-local helpers reached by statically resolved calls. " +
+				"It accepts manual cancellation when a goroutine receives on the registered channel and cancels a derived " +
+				"context that the program waits on or passes as a context argument. When run is defined, main must pass the context to run or wait on it. " +
+				"This proof follows straight-line setup and returns from package-local helpers. " +
+				"Flags func main when neither main nor run calls signal.NotifyContext and the program lacks equivalent cancellation. " +
+				"Calling signal.NotifyContext in main is accepted because main does nothing " +
 				"but pass the resulting context to run. func main is not flagged when the package's production files " +
 				"have no value of type context.Context and no call that listens or serves (net.Listen, net.ListenPacket, " +
 				"and the ListenAndServe, ListenAndServeTLS, Serve and ServeTLS functions and methods of net/http): such a " +
@@ -189,10 +193,13 @@ func requestRules() []entry {
 				"exported interface with a method Valid declared in a package the package imports, directly or " +
 				"not, such as a token library's Claims with Valid() error: that Valid's signature is fixed by a " +
 				"package its author cannot change. It also flags a struct type whose name ends in " +
-				"Request that has no Valid method and that the package decodes from JSON (json.Unmarshal, " +
-				"(*json.Decoder).Decode, or a generic helper given the *http.Request) or that has json tags and the " +
-				"package does not encode (json.Marshal, json.MarshalIndent, (*json.Encoder).Encode): an encoded request " +
-				"is one the program sends, not one it receives. Test files are not checked.",
+				"Request that has no Valid method and that the package decodes from JSON (json.Unmarshal or " +
+				"(*json.Decoder).Decode). A tagged request also needs Valid unless the package only encodes it " +
+				"(json.Marshal, json.MarshalIndent or (*json.Encoder).Encode). Encoding and decoding follow pointers, " +
+				"container elements and the struct fields selected by encoding/json. An applicable custom JSON or " +
+				"text codec stops default field traversal. Local generic helpers contribute only type arguments used " +
+				"in a JSON operation. For an imported generic helper given an *http.Request, decode targets are " +
+				"inferred from its concrete type arguments. Test files are not checked.",
 			check: checkValidMethod,
 		},
 	}
