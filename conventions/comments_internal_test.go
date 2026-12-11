@@ -10,7 +10,7 @@ import (
 // that closes an owner holding it.
 func FuzzLink(f *testing.F) {
 	for _, seed := range []string{
-		"TODO(alex): https://example.atlassian.net/browse/AB-1",
+		"TODO(alex): https://example.com/issues/1",
 		"TODO(https://github.com/x/y/issues/1): text",
 		"TODO(https://en.wikipedia.org/wiki/A_(b)): text",
 		"TODO(unclosed https://x.y/1",

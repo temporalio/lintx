@@ -133,11 +133,22 @@
     "packages": [
       "project/todoname",
       "project/todoticket",
-      "project/todoticketgenerated",
       "project/todocommentary",
       "project/todoneedsticket",
       "project/todoindent"
     ]
+  },
+  {
+    "rule": "todo-format",
+    "packages": [
+      "project/todoticketpattern",
+      "project/todoticketgenerated"
+    ],
+    "settings": {
+      "todo-format": {
+        "pattern": "https://example\\.com/issues/[0-9]+"
+      }
+    }
   },
   {
     "rule": "consider-format",
