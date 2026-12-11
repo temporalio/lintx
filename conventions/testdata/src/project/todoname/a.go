@@ -1,6 +1,6 @@
 package todoname
 
-// TODO(alice): https://x.atlassian.net/browse/AB-1
+// TODO(alice): https://example.com/issues/1
 
 /* TODO: no name */ // want "TODO must name someone who knows about it"
 
@@ -24,4 +24,4 @@ package todoname
 
 /* TODO () empty after a space */ // want "TODO must name someone"
 
-/* TODO see https://x.atlassian.net/browse/AB-1 */ // want "TODO must name someone"
+/* TODO see https://example.com/issues/1 */ // want "TODO must name someone"

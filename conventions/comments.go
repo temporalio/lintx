@@ -24,8 +24,8 @@ type ticketSettings struct {
 // todoFormatDetail explains what the TODO rule flags.
 const todoFormatDetail = "A comment line starting with the word TODO, in a line or block comment, must read exactly " +
 	"\"TODO(<name>): <ticket URL>\": a parenthesized name of someone who knows about the work, a colon, one space " +
-	"and a link to the work item's ticket, which the \"pattern\" setting matches in full (by default a JIRA issue " +
-	"URL). The conventions this merges ask for the name, for a ticket (a TODO without one is a CONSIDER), and " +
+	"and a link to the work item's ticket, which must match the \"pattern\" setting in full (by default any https URL). " +
+	"The conventions this merges ask for the name, for a ticket (a TODO without one is a CONSIDER), and " +
 	"for commentary to start on the next line, so nothing may follow the link. Line comments that follow a TODO " +
 	"line comment in the same comment group, up to an empty comment line or another TODO or CONSIDER, are its " +
 	"commentary and must be indented by at least two spaces after the \"//\". A line is reported once, with " +
@@ -38,7 +38,7 @@ const considerFormatDetail = "A comment line starting with the word CONSIDER, in
 	"other requires the name, so the name is required."
 
 func commentRules() []goRule {
-	tickets := &ticketSettings{Pattern: `https://[a-z0-9-]+\.atlassian\.net/browse/[A-Z][A-Z0-9]+-[0-9]+`}
+	tickets := &ticketSettings{Pattern: `https://\S+`}
 	return []goRule{
 		{
 			info:     info(conventionSource, "todo-format", "a TODO reads TODO(<name>): <ticket URL>, with commentary indented on the lines after it"),
