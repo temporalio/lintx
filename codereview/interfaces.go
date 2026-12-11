@@ -104,15 +104,6 @@ func interfaceReport(pass *analysis.Pass) []interfaceFacts {
 	return facts
 }
 
-func checkInterfaceInConsumer(pass *analysis.Pass) {
-	for _, fact := range interfaceReport(pass) {
-		if fact.object.Exported() && fact.uses == 0 && len(fact.implementations) > 0 {
-			pass.Reportf(fact.pos, "interface %s is implemented here by %s but used nowhere here; define it in the package that consumes it",
-				fact.object.Name(), fact.implementations[0].object.Name())
-		}
-	}
-}
-
 func checkUnusedInterfaces(pass *analysis.Pass) {
 	for _, fact := range interfaceReport(pass) {
 		if !fact.object.Exported() && fact.uses == 0 {
@@ -402,14 +393,6 @@ const returnConcreteHow = "Flags an exported function whose interface result (ot
 // interfaceRules describes the rules about interfaces.
 func interfaceRules() []entry {
 	return []entry{
-		{
-			info: info(idInterfaceInConsumer, sourceReview, "define interfaces in the package that uses them, not the one that implements them"),
-			how: "Flags an exported interface, declared with an interface type literal in a non-test file, that the package " +
-				"implements with a concrete type but never refers to. A type defined from another interface type, as in " +
-				"`type FairTaskManager TaskManager`, names an existing interface rather than defining one, and is not " +
-				"judged by this or the other interface rules.",
-			run: checkInterfaceInConsumer,
-		},
 		{
 			info: info(idReturnConcrete, sourceReview, "return concrete types, not interfaces"),
 			how:  returnConcreteHow,

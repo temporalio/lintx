@@ -40,7 +40,6 @@ func cases() map[string][]string {
 		"empty-slice-literal":    {"emptyslice"},
 		"in-band-error":          {"inband"},
 		"indent-error-flow":      {"indenterror"},
-		"interface-in-consumer":  {"interfaceconsumer"},
 		"return-concrete-type":   {"returnconcrete"},
 		"unused-interface":       {"unusedinterface"},
 		"interface-for-mock":     {"interfacemock"},
@@ -248,7 +247,7 @@ func (s *codereviewSuite) TestAnalyzersCovered() {
 	if diff := cmp.Diff(names, tested, cmpopts.SortSlices(func(a, b string) bool { return a < b })); diff != "" {
 		t.Errorf("tested rules mismatch (-analyzers +tested):\n%s", diff)
 	}
-	if got, want := len(names), 17; got != want {
+	if got, want := len(names), 16; got != want {
 		t.Errorf("%d analyzers, want %d", got, want)
 	}
 }

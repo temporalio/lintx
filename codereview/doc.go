@@ -15,7 +15,6 @@
 //   - in_band_error: no in-band errors: return an extra error or bool instead of -1, "" or nil
 //   - indent_error_flow: handle the error first and return; the normal path continues unindented
 //   - synchronous_functions: prefer synchronous functions; don't return a channel just to be asynchronous
-//   - interface_in_consumer: define interfaces in the package that uses them, not the one that implements them
 //   - return_concrete_type: return concrete types, not interfaces
 //   - unused_interface: don't define an interface before a second implementation or a consumer needs it
 //   - interface_for_mock: don't define an interface just so you can mock it
