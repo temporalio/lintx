@@ -17,7 +17,6 @@ const (
 	pathErrors        = "errors"
 	constructorPrefix = "New"
 	errorName         = "error"
-	levelLog          = "log"
 	pathSeparator     = "/"
 	// panicName is the name of the builtin panic, and of the log level whose
 	// calls panic.

@@ -14,7 +14,6 @@ const source = "Dave Cheney"
 
 // The rule IDs.
 const (
-	idInfoDebugOnly     = "info-debug-only"
 	idTypeInName        = "no-type-in-name"
 	idConsistentNames   = "consistent-parameter-names"
 	idEarlyReturn       = "return-early"

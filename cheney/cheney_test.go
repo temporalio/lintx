@@ -43,7 +43,6 @@ func (s *cheneySuite) TestDesignRules() {
 func (s *cheneySuite) TestErrorAndConcurrencyRules() {
 	t := s.T()
 	ruletest.RunCasesOnce(t, cheney.NewAnalyzers,
-		ruletest.Case{Rule: "info-debug-only", Patterns: []string{"infodebug"}},
 		ruletest.Case{Rule: "handle-errors-once", Patterns: []string{"handleonce", "handlebranch"}},
 		ruletest.Case{Rule: wrapRule, Patterns: []string{"wraperrors"}},
 		ruletest.Case{Rule: "no-error-text-inspection", Patterns: []string{"errortext"}},
@@ -96,7 +95,6 @@ func (s *cheneySuite) TestAnalyzers() {
 		info("narrow-parameters", "functions require only the behaviour they use: accept the narrowest interface"),
 		info("useful-zero-value", "make the zero value useful"),
 		info("functional-options", "use functional options for optional configuration"),
-		info("info-debug-only", "use only two log levels, Info and Debug"),
 		{ID: "handle-errors-once", Source: source + "; Bill Kennedy, Ardan Labs (Ultimate Go, Service)", Summary: "handle an error once: either log it or return it, never both"},
 		info(wrapRule, "wrap errors with context when returning them up a layer"),
 		info("no-error-text-inspection", "never inspect err.Error() text"),
