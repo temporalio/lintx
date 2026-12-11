@@ -30,14 +30,13 @@ func invariantRules() []goRule {
 		},
 		{
 			info: info(conventionSource, "no-panic-with-logger",
-				"no panic() in production code where a logger is available"),
+				"no panic() in production code where a logger's DPanic is available"),
 			doc: "Flags the builtin panic, outside test files, files built only with the test_dep tag (the " +
 				"convention's mark for test utilities, excluded from production builds) and test-support packages " +
 				"(those whose non-test files import testing, gomock or testify), in a function with a parameter, or a receiver field, " +
-				"whose named type ends in Logger and has a Fatal or DPanic method, the logger calls to use instead " +
-				"of panic. A logger with neither, such as a Temporal " +
-				"workflow's go.temporal.io/sdk/log.Logger (Debug, Info, Warn, Error), offers no replacement, so the " +
-				"panic stays the way to stop and nothing is flagged. Re-panicking with the value " +
+				"whose named type ends in Logger and has a DPanic method. The diagnostic suggests using DPanic. " +
+				"A panic is allowed when DPanic is unavailable, as with a Temporal workflow's go.temporal.io/sdk/log.Logger " +
+				"(Debug, Info, Warn, Error). Re-panicking with the value " +
 				"recover() returned propagates another panic rather than raising one, and is not flagged.",
 			check: checkPanicWithLogger,
 		},
@@ -160,30 +159,21 @@ func requiresTag(file *ast.File, tag string) bool {
 	return false
 }
 
-// crashMethods are the logger methods the convention's invariant table uses in
-// place of panic: Fatal for data corruption, DPanic for a bug that must not
-// crash production.
-func crashMethods() []string { return []string{"Fatal", "DPanic"} }
-
-// isLogger reports whether t is a logger that can stand in for panic: its
-// named type ends in Logger and has a Fatal or DPanic method. A logger with
-// neither leaves panic as the convention's only way to stop on a broken
-// invariant.
-func isLogger(t types.Type) bool {
+// isDPanicLogger reports whether t's named type ends in Logger and offers
+// DPanic for reporting a broken invariant.
+func isDPanicLogger(t types.Type) bool {
 	named := syntax.NamedOf(t)
 	if named == nil || !strings.HasSuffix(named.Obj().Name(), "Logger") {
 		return false
 	}
-	return slices.ContainsFunc(crashMethods(), func(name string) bool {
-		method, _, _ := types.LookupFieldOrMethod(named, true, nil, name)
-		_, isMethod := method.(*types.Func)
-		return isMethod
-	})
+	method, _, _ := types.LookupFieldOrMethod(named, true, nil, "DPanic")
+	_, isMethod := method.(*types.Func)
+	return isMethod
 }
 
-func hasLogger(pass *analysis.Pass, fn *ast.FuncDecl) bool {
+func hasDPanicLogger(pass *analysis.Pass, fn *ast.FuncDecl) bool {
 	for _, param := range fn.Type.Params.List {
-		if isLogger(pass.TypesInfo.TypeOf(param.Type)) {
+		if isDPanicLogger(pass.TypesInfo.TypeOf(param.Type)) {
 			return true
 		}
 	}
@@ -192,7 +182,7 @@ func hasLogger(pass *analysis.Pass, fn *ast.FuncDecl) bool {
 		return false
 	}
 	for field := range structType.Fields() {
-		if isLogger(field.Type()) {
+		if isDPanicLogger(field.Type()) {
 			return true
 		}
 	}
@@ -207,7 +197,7 @@ func checkPanicWithLogger(pass *analysis.Pass) {
 		return requiresTag(file, testBuildTag)
 	})
 	for _, fn := range syntax.FuncDecls(production) {
-		if !hasLogger(pass, fn) {
+		if !hasDPanicLogger(pass, fn) {
 			continue
 		}
 		recovered := recoveredValues(pass, fn.Body)
@@ -219,7 +209,7 @@ func checkPanicWithLogger(pass *analysis.Pass) {
 			if len(call.Args) == 1 && (isRecoverCall(pass, call.Args[0]) || namesOneOf(pass, call.Args[0], recovered)) {
 				return true
 			}
-			pass.Reportf(call.Pos(), "use the logger instead of panic")
+			pass.Reportf(call.Pos(), "use the logger's DPanic instead of panic")
 			return true
 		})
 	}
