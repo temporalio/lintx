@@ -9,6 +9,6 @@ type EitherCluster struct{ logger *Logger }
 
 func (c *EitherCluster) CreateDatabase(err error) {
 	if err != nil {
-		panic(err) // want "use the logger instead of panic"
+		panic(err) // want "use the logger's DPanic instead of panic"
 	}
 }

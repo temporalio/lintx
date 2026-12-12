@@ -7,7 +7,6 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -62,32 +61,6 @@ const zeroValueDetail = "Flags an exported New<T> function with no parameters th
 	"constructor that only sets values, such as a default number or a non-nil empty slice whose nil-ness the package " +
 	"or its importers can observe, is flagged."
 
-// functionalOptionsDetail explains what the functional options rule flags.
-const functionalOptionsDetail = "Flags exported New* functions that take optional settings as a struct, or a " +
-	"pointer to one: a struct declared in the analyzed package or module whose name ends in Options, Option, Opts, " +
-	"Config or Settings " +
-	"that the function treats as optional, by an if statement that compares the parameter, or a field of it, with nil or a zero constant and does not leave the function, as filling in a default does, " +
-	"or by passing the parameter to a function of the package that does so. Such a struct the function only uses, " +
-	"validates or stores holds required parameters, whatever its name, not optional settings, and is not flagged. " +
-	"Nor is a struct of another package or module, such as a *tls.Config passed on to the standard library: it is a value the constructor passes on, not settings it defines. " +
-	"A struct that embeds fx.In (dig.In) is a parameter object the dependency injector fills with required dependencies, whatever its name, and is not flagged. " +
-	"Nor is a struct with a field tagged yaml, json, toml, mapstructure or koanf: it is the schema of a configuration file, decoded rather than built at the call site, " +
-	"so Cheney's case against configuration structs (callers constructing an empty value to get the defaults) does not arise, and options would only duplicate the schema. " +
-	"Also flags exported methods of structs whose name ends in any of those words that return their own receiver: setters chained to build optional settings, an API Cheney would design with options. " +
-	"An unexported method, such as one deriving a config from its own data, is no API for callers to configure and is not flagged."
-
-// optionSuffixes are the endings of the names of structs that hold optional
-// settings by name.
-func optionSuffixes() []string {
-	return []string{"Options", "Option", "Opts"}
-}
-
-// configSuffixes are the endings of the names of structs that hold
-// configuration, which may be required rather than optional.
-func configSuffixes() []string {
-	return []string{"Config", "Settings"}
-}
-
 // noNilArgsDetail explains what idNoNilArgs flags.
 const noNilArgsDetail = "Flags, in non-test files, calls to functions declared in the package that pass a literal nil for a " +
 	"parameter the function gives a meaning when nil: it compares the parameter with nil, or passes it on to a " +
@@ -131,11 +104,6 @@ func apiRules() []entry {
 			info:   info(idUsefulZeroValue, "make the zero value useful"),
 			detail: zeroValueDetail,
 			check:  checkZeroValue,
-		},
-		{
-			info:   info(idFunctionalOptions, "use functional options for optional configuration"),
-			detail: functionalOptionsDetail,
-			check:  checkFunctionalOptions,
 		},
 	}
 }
@@ -709,195 +677,5 @@ func checkZeroValue(pass *analysis.Pass) {
 			syntax.ZeroValueUseful(pass.TypesInfo, production, named) {
 			pass.Reportf(decl.Name.Pos(), "%s takes no arguments; make the zero value of %s useful instead", decl.Name.Name, named.Obj().Name())
 		}
-	}
-}
-
-// structSuffix returns which of the suffixes the name of typ, or of what it
-// points to, ends with, when it is a struct; or none.
-func structSuffix(typ types.Type, suffixes []string) string {
-	named, ok := deref(typ).(*types.Named)
-	if !ok {
-		return none
-	}
-	if _, ok := named.Underlying().(*types.Struct); !ok {
-		return none
-	}
-	for _, suffix := range suffixes {
-		if strings.HasSuffix(named.Obj().Name(), suffix) {
-			return suffix
-		}
-	}
-	return none
-}
-
-// isDependencyBundle reports whether an option struct embeds fx.In: a parameter object the dependency injector fills with
-// the required dependencies, not optional settings. fx.In is an alias of
-// dig.In, so the embedded type is dig's.
-func isDependencyBundle(structure *types.Struct) bool {
-	for field := range structure.Fields() {
-		named, ok := types.Unalias(field.Type()).(*types.Named)
-		if field.Embedded() && ok && named.Obj().Name() == "In" &&
-			slices.Contains([]string{"go.uber.org/fx", "go.uber.org/dig"}, named.Obj().Pkg().Path()) {
-			return true
-		}
-	}
-	return false
-}
-
-// documentTagKeys are the struct tag keys of configuration file decoders.
-func documentTagKeys() []string {
-	return []string{"yaml", "json", "toml", "mapstructure", "koanf"}
-}
-
-// isConfigDocument reports whether an option struct has a field tagged for a configuration file decoder: the schema of a
-// configuration file, which its callers decode rather than build by hand.
-func isConfigDocument(structure *types.Struct) bool {
-	for index := range structure.NumFields() {
-		tag := reflect.StructTag(structure.Tag(index))
-		if slices.ContainsFunc(documentTagKeys(), func(key string) bool { _, ok := tag.Lookup(key); return ok }) {
-			return true
-		}
-	}
-	return false
-}
-
-// ownType reports whether typ, or what it points to, is a named type
-// declared in the analyzed package or module: settings the constructor
-// defines, rather than a value of another package's type, such as a
-// *tls.Config, that it passes on.
-func ownType(pass *analysis.Pass, typ types.Type) bool {
-	named, ok := deref(typ).(*types.Named)
-	return ok && declaredInModule(pass, named.Obj())
-}
-
-// isOptionStruct reports whether typ, or what it points to, is a struct
-// whose name marks it as options or configuration.
-func isOptionStruct(typ types.Type) bool {
-	return structSuffix(typ, slices.Concat(optionSuffixes(), configSuffixes())) != none
-}
-
-func checkFunctionalOptions(pass *analysis.Pass) {
-	decls := map[types.Object]*ast.FuncDecl{}
-	for _, decl := range syntax.FuncDecls(syntax.Handwritten(pass.Files)) {
-		decls[pass.TypesInfo.Defs[decl.Name]] = decl
-	}
-	for _, decl := range syntax.FuncDecls(syntax.Production(pass.Fset, pass.Files)) {
-		if decl.Recv == nil {
-			reportOptionParams(pass, decl, decls)
-			continue
-		}
-		reportReceiverSetter(pass, decl)
-	}
-}
-
-func reportOptionParams(pass *analysis.Pass, decl *ast.FuncDecl, decls map[types.Object]*ast.FuncDecl) {
-	if !decl.Name.IsExported() || !strings.HasPrefix(decl.Name.Name, constructorPrefix) {
-		return
-	}
-	for _, field := range decl.Type.Params.List {
-		typ := pass.TypesInfo.TypeOf(field.Type)
-		structure, isStruct := deref(typ).Underlying().(*types.Struct)
-		if !isStruct || !isOptionStruct(typ) || !ownType(pass, typ) || isDependencyBundle(structure) || isConfigDocument(structure) {
-			continue
-		}
-		optional := slices.ContainsFunc(field.Names, func(name *ast.Ident) bool {
-			return defaulted(pass, decls, pass.TypesInfo.Defs[name], decl, map[*ast.FuncDecl]bool{})
-		})
-		if optional {
-			pass.Reportf(field.Pos(), "%s takes optional settings as a struct; use functional options", decl.Name.Name)
-		}
-	}
-}
-
-// defaulted reports whether a function treats its parameter param as
-// optional settings: an if statement compares param, or a field of it, with
-// nil or a zero constant and does not leave the function from its body, as
-// filling in a default does; or the function passes param on to a function
-// of the package that does so.
-func defaulted(pass *analysis.Pass, decls map[types.Object]*ast.FuncDecl, param types.Object, decl *ast.FuncDecl, visited map[*ast.FuncDecl]bool) bool {
-	visited[decl] = true
-	found := false
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.IfStmt:
-			found = found || zeroTest(pass, node.Cond, param) && !exits(pass, node.Body)
-		case *ast.CallExpr:
-			found = found || passesOn(pass, decls, param, node, visited)
-		}
-		return !found
-	})
-	return found
-}
-
-// passesOn reports whether a call passes param itself to a parameter of a
-// function of the package that treats it as optional settings.
-func passesOn(pass *analysis.Pass, decls map[types.Object]*ast.FuncDecl, param types.Object, call *ast.CallExpr, visited map[*ast.FuncDecl]bool) bool {
-	target, ok := decls[callee(pass, call)]
-	if !ok || visited[target] {
-		return false
-	}
-	params := signatureOf(pass.TypesInfo.Defs[target.Name]).Params()
-	for index, arg := range call.Args {
-		ident, isIdent := arg.(*ast.Ident)
-		if isIdent && index < params.Len() && pass.TypesInfo.Uses[ident] == param && defaulted(pass, decls, params.At(index), target, visited) {
-			return true
-		}
-	}
-	return false
-}
-
-// zeroTest reports whether cond is an == or != comparison of param, or a
-// field of it, with nil or a zero constant.
-func zeroTest(pass *analysis.Pass, cond ast.Expr, param types.Object) bool {
-	binary, ok := ast.Unparen(cond).(*ast.BinaryExpr)
-	if !ok || binary.Op != token.EQL && binary.Op != token.NEQ {
-		return false
-	}
-	return rootedAt(pass, binary.X, param) && zeroConstant(pass, binary.Y) || rootedAt(pass, binary.Y, param) && zeroConstant(pass, binary.X)
-}
-
-// rootedAt reports whether expr is param or a chain of field selections on
-// it.
-func rootedAt(pass *analysis.Pass, expr ast.Expr, param types.Object) bool {
-	for {
-		switch node := expr.(type) {
-		case *ast.Ident:
-			return pass.TypesInfo.Uses[node] == param
-		case *ast.SelectorExpr:
-			expr = node.X
-		default:
-			return false
-		}
-	}
-}
-
-// zeroConstant reports whether expr is nil or a constant zero value.
-func zeroConstant(pass *analysis.Pass, expr ast.Expr) bool {
-	value := pass.TypesInfo.Types[expr]
-	return value.IsNil() || isZeroConstant(value.Value)
-}
-
-func reportReceiverSetter(pass *analysis.Pass, decl *ast.FuncDecl) {
-	field := decl.Recv.List[0]
-	receiverType := pass.TypesInfo.TypeOf(field.Type)
-	results := decl.Type.Results
-	if !decl.Name.IsExported() || len(field.Names) == 0 || !isOptionStruct(receiverType) || results == nil || len(results.List) != 1 {
-		return
-	}
-	if !types.Identical(pass.TypesInfo.TypeOf(results.List[0].Type), receiverType) {
-		return
-	}
-	receiver := pass.TypesInfo.Defs[field.Names[0]]
-	returnsReceiver := false
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		if statement, ok := node.(*ast.ReturnStmt); ok && len(statement.Results) == 1 {
-			if ident, ok := statement.Results[0].(*ast.Ident); ok && pass.TypesInfo.Uses[ident] == receiver {
-				returnsReceiver = true
-			}
-		}
-		return !returnsReceiver
-	})
-	if returnsReceiver {
-		pass.Reportf(decl.Name.Pos(), "setter %s returns its receiver; use functional options", decl.Name.Name)
 	}
 }

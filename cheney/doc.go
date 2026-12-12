@@ -18,8 +18,6 @@
 //   - variadic_parameters: prefer variadic ...T over []T parameters when callers usually pass a few items
 //   - narrow_parameters: functions require only the behaviour they use: accept the narrowest interface
 //   - useful_zero_value: make the zero value useful
-//   - functional_options: use functional options for optional configuration
-//   - info_debug_only: use only two log levels, Info and Debug
 //   - handle_errors_once: handle an error once: either log it or return it, never both
 //   - wrap_errors: wrap errors with context when returning them up a layer
 //   - no_error_text_inspection: never inspect err.Error() text

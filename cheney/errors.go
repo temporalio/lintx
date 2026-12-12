@@ -17,11 +17,6 @@ import (
 
 // errorHandlingRules are the rules about what code does with an error it
 // receives.
-// infoDebugOnlyDetail explains what idInfoDebugOnly flags.
-const infoDebugOnlyDetail = "Flags log calls at the warn, warning, error, fatal, panic and dpanic levels. A log call is a call of a " +
-	"logging verb (with f, w, ln or Context suffixes) on package log, log/slog or go.uber.org/zap, or on a type " +
-	"whose name contains \"logger\"."
-
 // handleOnceDetail explains what idHandleOnce flags.
 const handleOnceDetail = "Flags a log call in a block when an error variable passed to it is also returned by a later return " +
 	"statement of the same block, unless a statement in between assigns the variable a new error: a value that " +
@@ -50,11 +45,6 @@ const noErrorTextDetail = "Flags, in non-test files, the result of an Error() ca
 
 func errorHandlingRules() []entry {
 	return []entry{
-		{
-			info:   info(idInfoDebugOnly, "use only two log levels, Info and Debug"),
-			detail: infoDebugOnlyDetail,
-			check:  checkInfoDebugOnly,
-		},
 		{
 			info: rule.Info{
 				ID: idHandleOnce, Source: source + "; Bill Kennedy, Ardan Labs (Ultimate Go, Service)",
@@ -103,23 +93,6 @@ func errorAPIRules() []entry {
 			check: checkAssertBehaviour,
 		},
 	}
-}
-
-// quietLevels are the log levels that are allowed.
-func quietLevels() []string {
-	return []string{"print", "debug", "info", levelLog, "logattrs"}
-}
-
-func checkInfoDebugOnly(pass *analysis.Pass) {
-	inspect(syntax.Production(pass.Fset, pass.Files), func(node ast.Node) {
-		call, ok := node.(*ast.CallExpr)
-		if !ok {
-			return
-		}
-		if level := syntax.LogLevel(callee(pass, call)); level != none && !slices.Contains(quietLevels(), level) {
-			pass.Reportf(call.Pos(), "log level %s; log at Info or Debug and handle the problem instead", level)
-		}
-	})
 }
 
 // errorVars returns the error variables referenced anywhere under node.

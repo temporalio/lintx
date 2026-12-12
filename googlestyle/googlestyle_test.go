@@ -30,7 +30,6 @@ func rules() []rule.Info {
 		{ID: "constructor-name", Source: effective, Summary: "a constructor of type T is named NewT, or New for the package's own type"},
 		{ID: "test-table-driven", Source: google, Summary: "prefer table-driven tests for many inputs to the same logic"},
 		{ID: "test-compare-cmp", Source: google, Summary: "compare structs with cmp.Diff and protos with protocmp, not hand-written field checks"},
-		{ID: "no-assertion-library", Source: google, Summary: "no assertion libraries in tests"},
 		{ID: "errorf-wrap-last", Source: google, Summary: "put %w at the end: \"...: %w\""},
 		{ID: "error-compare-is", Source: google, Summary: "compare errors with errors.Is and errors.As, never == or a type assertion"},
 		{ID: "error-typed-nil", Source: google, Summary: "do not return a typed nil pointer as an error"},
