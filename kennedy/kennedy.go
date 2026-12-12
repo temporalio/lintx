@@ -25,7 +25,6 @@ const (
 const (
 	source     = "Bill Kennedy, Ardan Labs (Ultimate Go, Service)"
 	testSuffix = "_test.go"
-	loggerWord = "logger"
 )
 
 // catalog describes the package's rules.
@@ -95,19 +94,4 @@ func relativePackage(pass *analysis.Pass, path string) string {
 func callee(pass *analysis.Pass, call *ast.CallExpr) *types.Func {
 	fn, _ := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
 	return fn
-}
-
-// isLogger reports whether fn belongs to a logging package or is a method of
-// a type whose name contains "logger". The name is the type's own, not its
-// package path's: testlogger.TestingT is a test handle, not a logger.
-func isLogger(fn *types.Func, logging []string) bool {
-	if fn.Pkg() != nil && matchesPackage(fn.Pkg().Path(), logging) {
-		return true
-	}
-	recv := fn.Signature().Recv()
-	if recv == nil {
-		return false
-	}
-	named := syntax.NamedOf(recv.Type())
-	return named != nil && strings.Contains(strings.ToLower(named.Obj().Name()), loggerWord)
 }

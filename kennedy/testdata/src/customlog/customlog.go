@@ -4,3 +4,7 @@ package customlog
 
 // Fatal logs and ends the program.
 func Fatal(string) {}
+
+type Entry struct{}
+
+func (Entry) Fatal(string) {}

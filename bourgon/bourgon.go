@@ -69,7 +69,7 @@ func rules() []entry {
 		},
 		{
 			info:   info(idNoTestFrameworks, "don't use testing frameworks or DSLs; use the standard testing package"),
-			detail: "Flags imports of testify/suite, ginkgo, gomega, goconvey, gopkg.in/check.v1 and goblin.",
+			detail: "Flags imports of ginkgo, gomega, goconvey, gopkg.in/check.v1 and goblin.",
 			check:  checkTestFrameworks,
 		},
 		{

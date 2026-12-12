@@ -11,10 +11,9 @@ import (
 )
 
 // frameworkImports are the import path prefixes of testing frameworks and
-// DSLs.
+// DSLs. testify/suite is not listed: the parallelsuite lint owns its use.
 func frameworkImports() []string {
 	return []string{
-		"github.com/stretchr/testify/suite",
 		"github.com/onsi/ginkgo",
 		"github.com/onsi/gomega",
 		"github.com/smartystreets/goconvey",

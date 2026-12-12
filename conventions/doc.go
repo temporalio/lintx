@@ -29,7 +29,7 @@
 //   - no_bare_go: no unbounded goroutine creation; use the bounded goroutine pool
 //   - goroutine_pool_arguments: a goroutine pool's constructor gets a bounded concurrency, a constant name and a metrics handler
 //   - recoverable_error_returned: a recoverable operational error is returned, never Fatal, DPanic or panic
-//   - no_panic_with_logger: no panic() in production code where a logger's DPanic is available
+//   - no_panic_with_logger: no panic() in production code where a logger is available
 //   - todo_format: a TODO reads TODO(<name>): <ticket URL>, with commentary indented on the lines after it
 //   - consider_format: a CONSIDER reads CONSIDER(<name>): <description>
 //   - constructor_required: a struct that isn't simple data has a New constructor
