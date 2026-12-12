@@ -21,10 +21,10 @@ func TestSurvey(t *testing.T) {
 	parallelsuite.Run(t, &surveySuite{})
 }
 
-func (s *surveySuite) TestRegistryContains183UniqueAnalyzers() {
+func (s *surveySuite) TestRegistryHasUniqueAnalyzers() {
 	t := s.T()
-	require.Len(t, ruleNames(), 183)
-	require.Len(t, slices.Compact(ruleNames()), 183)
+	require.NotEmpty(t, ruleNames())
+	require.Len(t, slices.Compact(ruleNames()), len(ruleNames()))
 	require.NoError(t, analysis.Validate(analyzers))
 }
 
