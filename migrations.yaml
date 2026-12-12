@@ -3,3 +3,8 @@
   to: temporal-testx
   since: v1.2.0
   note: the analyzer keeps its name; list specificerror under analyzers
+- type: package-moved
+  from: presets/go
+  to: presets/standard-go
+  since: v1.7.0
+  note: the preset is named lintx/standard-go, so override comments name lintx/standard-go

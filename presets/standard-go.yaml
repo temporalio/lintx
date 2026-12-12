@@ -1,4 +1,4 @@
-name: lintx/go
+name: lintx/standard-go
 
 sources:
   errortype: fillmore-labs.com/errortype@v0.0.7

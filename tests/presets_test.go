@@ -26,9 +26,9 @@ func (s *presetsSuite) TestDefinitions() {
 	paths, err := fs.Glob(os.DirFS(presetsDir), "*.yaml")
 	s.NoError(err)
 	layers := map[string][]string{
-		"go.yaml":       nil,
-		"standard.yaml": {"./go.yaml"},
-		"strict.yaml":   {"./standard.yaml"},
+		"standard-go.yaml": nil,
+		"standard.yaml":    {"./standard-go.yaml"},
+		"strict.yaml":      {"./standard.yaml"},
 	}
 	for presetPath := range layers {
 		s.Require().Contains(paths, presetPath)
