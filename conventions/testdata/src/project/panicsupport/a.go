@@ -4,7 +4,7 @@ import "testing"
 
 type Logger struct{}
 
-func (Logger) DPanic(string) {}
+func (Logger) Fatal(string) {}
 
 // Test is a stub for tests: its panics are fine.
 type Test struct {
