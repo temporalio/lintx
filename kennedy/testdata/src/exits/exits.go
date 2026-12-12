@@ -17,11 +17,16 @@ func a() { os.Exit(1) } // want `os.Exit shuts the program down; only func main 
 
 func b() { log.Fatal("x") } // want `log.Fatal shuts the program down; only func main may do that`
 
-func c(l Logger) { l.Fatalf("x") } // want `\(exits.Logger\).Fatalf shuts the program down; only func main may do that`
+func logVariants() {
+	log.Fatalf("%s", "x") // want `log.Fatalf shuts the program down; only func main may do that`
+	log.Fatalln("x")      // want `log.Fatalln shuts the program down; only func main may do that`
+}
+
+func c(l Logger) { l.Fatalf("x") }
 
 func d() { syscall.Exit(1) } // want `syscall.Exit shuts the program down; only func main may do that`
 
-func e(l *log.Logger) { l.Fatalln() } // want `\(\*log.Logger\).Fatalln shuts the program down; only func main may do that`
+func e(l *log.Logger) { l.Fatalln() }
 
 func main() { os.Exit(0) } // want `os.Exit shuts the program down; only func main may do that`
 
@@ -42,6 +47,7 @@ func (T) main() { os.Exit(1) } // want `os.Exit shuts the program down; only fun
 func h() {
 	l := Logger{}
 	l.Info()
+	l.Fatalf("x")
 }
 
 var _ = fmt.Sprint(1)
@@ -68,17 +74,17 @@ func (LoggerWrapper) Fatal() {
 
 func (w LoggerWrapper) FatalWithSideEffect() {
 	fmt.Println("exiting")
-	w.logger.Fatal("x") // want "Logger.*Fatal shuts the program down"
+	w.logger.Fatal("x")
 }
 
 func serveWithLogger(w LoggerWrapper) {
-	w.Fatalf("startup") // want `\(exits.LoggerWrapper\).Fatalf shuts the program down`
+	w.Fatalf("startup")
 }
 
 type Service struct{ log *log.Logger }
 
 func (s Service) FatalStartup() {
-	s.log.Fatal("startup") // want `\(\*log.Logger\).Fatal shuts the program down`
+	s.log.Fatal("startup")
 }
 
 func serve(s Service) { s.FatalStartup() }

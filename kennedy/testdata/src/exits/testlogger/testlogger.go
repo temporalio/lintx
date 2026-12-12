@@ -18,7 +18,7 @@ type TestLogger struct{}
 
 func (*TestLogger) Fatal(string) {}
 
-func stop(l *TestLogger) { l.Fatal("x") } // want `\(\*exits/testlogger.TestLogger\).Fatal shuts the program down`
+func stop(l *TestLogger) { l.Fatal("x") }
 
 // unnamed calls Fatal on an unnamed interface, which no name marks as a
 // logger.
