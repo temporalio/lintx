@@ -14,7 +14,6 @@ import (
 // DSLs.
 func frameworkImports() []string {
 	return []string{
-		"github.com/stretchr/testify/suite",
 		"github.com/onsi/ginkgo",
 		"github.com/onsi/gomega",
 		"github.com/smartystreets/goconvey",
